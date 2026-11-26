@@ -30,18 +30,7 @@ namespace Sheet_Music_App
 
         private async Task LoadProjectsAsync()
         {
-            // respect user's configured local storage path if set
-            var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-            var provider = (localSettings.Values["StorageProvider"] as string) ?? "Local";
-            var root = localSettings.Values["LocalStoragePath"] as string;
-            if (provider == "Local" && !string.IsNullOrEmpty(root))
-            {
-                _storage = new LocalFolderStorage(root);
-            }
-            else
-            {
-                _storage = new LocalFolderStorage();
-            }
+            _storage = AppSettings.Current.CreateProjectStorage();
 
             Projects.Clear();
 

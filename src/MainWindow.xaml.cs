@@ -211,20 +211,23 @@ namespace Sheet_Music_App
 
         public async System.Threading.Tasks.Task PopulateProjectNavItemsAsync(bool suppressNavigation = false)
         {
-            // respect user's configured local storage path if set
-            var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-            var provider = (localSettings.Values["StorageProvider"] as string) ?? "Local";
-            var root = localSettings.Values["LocalStoragePath"] as string;
-            if (provider == "Local" && !string.IsNullOrEmpty(root))
-            {
-                _navStorage = new Sheet_Music_App.Storage.LocalFolderStorage(root);
-            }
-            else
-            {
-                _navStorage = new Sheet_Music_App.Storage.LocalFolderStorage();
-            }
-
+            // Projects in the save location chosen in Settings (local folder or OneDrive).
+            _navStorage = AppSettings.Current.CreateProjectStorage();
             var summaries = (await _navStorage.ListProjectsAsync()).ToList();
+
+            // Remove the project items already listed (between the ProjectsHeader and NewProjectNavItem)
+            // first, so a refresh after the save location changes never leaves the old ones behind,
+            // even when the new location has no projects.
+            var headerIndex = nvSample.MenuItems.IndexOf(ProjectsHeader);
+            if (headerIndex >= 0)
+            {
+                while (nvSample.MenuItems.Count > headerIndex + 1)
+                {
+                    var next = nvSample.MenuItems[headerIndex + 1];
+                    if (next == NewProjectNavItem) break;
+                    nvSample.MenuItems.RemoveAt(headerIndex + 1);
+                }
+            }
 
             if (summaries.Count == 0)
             {
@@ -244,23 +247,6 @@ namespace Sheet_Music_App
 
             int insertIndex = nvSample.MenuItems.IndexOf(NewProjectNavItem);
             if (insertIndex < 0) insertIndex = nvSample.MenuItems.Count;
-
-            // Remove any existing project items that were previously inserted between the ProjectsHeader and NewProjectNavItem
-            var headerIndex = nvSample.MenuItems.IndexOf(ProjectsHeader);
-            if (headerIndex >= 0)
-            {
-                // Items directly after the header up to (but not including) the NewProjectNavItem are project items
-                while (nvSample.MenuItems.Count > headerIndex + 1)
-                {
-                    var next = nvSample.MenuItems[headerIndex + 1];
-                    if (next == NewProjectNavItem) break;
-                    nvSample.MenuItems.RemoveAt(headerIndex + 1);
-                }
-
-                // Recompute insertIndex in case it changed
-                insertIndex = nvSample.MenuItems.IndexOf(NewProjectNavItem);
-                if (insertIndex < 0) insertIndex = nvSample.MenuItems.Count;
-            }
 
             foreach (var s in summaries)
             {
@@ -408,6 +394,12 @@ namespace Sheet_Music_App
             {
                 nvSample.SelectedItem = NewProjectNavItem;
                 _lastSelectedItem = nvSample.SelectedItem;
+                _currentProjectId = null;
+            }
+            else if (sourcePageType == typeof(SettingsPage))
+            {
+                // No project is being viewed, so refreshing the project list (after the save location
+                // changes) mustn't select one.
                 _currentProjectId = null;
             }
             else if (sourcePageType == typeof(ProjectDetailsPage))

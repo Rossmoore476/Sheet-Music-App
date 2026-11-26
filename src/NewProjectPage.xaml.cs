@@ -18,7 +18,6 @@ namespace Sheet_Music_App
     public sealed partial class NewProjectPage : Page
     {
         private ObservableCollection<PieceViewModel> Pieces { get; } = new ObservableCollection<PieceViewModel>();
-        private LocalFolderStorage _storage = new LocalFolderStorage();
         private bool _suppressNavigationPrompt = false;
 
         public NewProjectPage()
@@ -192,23 +191,15 @@ namespace Sheet_Music_App
                 project.Pieces.Add(piece);
             }
 
-            // Set storage root to user's chosen local folder (if configured)
-            var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-            var provider = (localSettings.Values["StorageProvider"] as string) ?? "Local";
-            if (provider == "Local")
-            {
-                var root = localSettings.Values["LocalStoragePath"] as string;
-                if (!string.IsNullOrEmpty(root))
-                {
-                    await _storage.SetRootPathAsync(root);
-                    project.Storage.Provider = "Local";
-                    project.Storage.Path = root;
-                }
-            }
+            // Save to the location chosen in Settings (local folder or OneDrive).
+            var settings = AppSettings.Current;
+            var storage = settings.CreateProjectStorage();
+            project.Storage.Provider = settings.StorageProvider;
+            project.Storage.Path = settings.ProjectsRoot;
 
             // Create project folder and copy PDFs into it (if any pieces exist)
-            await _storage.CreateProjectAsync(project);
-            var projectFolder = _storage.GetProjectFolderPath(project);
+            await storage.CreateProjectAsync(project);
+            var projectFolder = storage.GetProjectFolderPath(project);
 
             if (project.Pieces.Count > 0)
             {
@@ -225,7 +216,7 @@ namespace Sheet_Music_App
                 }
 
                 // Save updated project (in case any metadata changed)
-                await _storage.SaveProjectAsync(project);
+                await storage.SaveProjectAsync(project);
             }
             else
             {

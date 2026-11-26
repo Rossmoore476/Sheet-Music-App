@@ -40,7 +40,6 @@ namespace Sheet_Music_App
 
         private enum RibbonDisplayMode { AlwaysShow, TabsOnly }
 
-        private const string RibbonDisplayModeSettingKey = "RibbonDisplayMode";
         private RibbonDisplayMode _ribbonDisplayMode = RibbonDisplayMode.AlwaysShow;
         private Microsoft.UI.Xaml.Controls.SelectorBarItem? _lastSelectedTab;
 
@@ -90,18 +89,10 @@ namespace Sheet_Music_App
 
         #region Ribbon display options
 
-        private static RibbonDisplayMode LoadRibbonDisplayMode()
-        {
-            try
-            {
-                var value = ApplicationData.Current.LocalSettings.Values[RibbonDisplayModeSettingKey] as string;
-                return value == nameof(RibbonDisplayMode.TabsOnly) ? RibbonDisplayMode.TabsOnly : RibbonDisplayMode.AlwaysShow;
-            }
-            catch
-            {
-                return RibbonDisplayMode.AlwaysShow;
-            }
-        }
+        private static RibbonDisplayMode LoadRibbonDisplayMode() =>
+            AppSettings.Current.RibbonDisplayMode == nameof(RibbonDisplayMode.TabsOnly)
+                ? RibbonDisplayMode.TabsOnly
+                : RibbonDisplayMode.AlwaysShow;
 
         private void SetRibbonDisplayMode(RibbonDisplayMode mode, bool save)
         {
@@ -131,14 +122,8 @@ namespace Sheet_Music_App
 
             if (save)
             {
-                try
-                {
-                    ApplicationData.Current.LocalSettings.Values[RibbonDisplayModeSettingKey] = mode.ToString();
-                }
-                catch
-                {
-                    // Preference just won't persist.
-                }
+                AppSettings.Current.RibbonDisplayMode = mode.ToString();
+                AppSettings.Current.Save();
             }
         }
 
@@ -547,17 +532,7 @@ namespace Sheet_Music_App
         {
             try
             {
-                var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-                var provider = (localSettings.Values["StorageProvider"] as string) ?? "Local";
-                var root = localSettings.Values["LocalStoragePath"] as string;
-                if (provider == "Local" && !string.IsNullOrEmpty(root))
-                {
-                    _storage = new LocalFolderStorage(root);
-                }
-                else
-                {
-                    _storage = new LocalFolderStorage();
-                }
+                _storage = AppSettings.Current.CreateProjectStorage();
 
                 var proj = await _storage.LoadProjectAsync(id);
                 if (proj != null)

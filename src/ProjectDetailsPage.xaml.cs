@@ -489,17 +489,7 @@ namespace Sheet_Music_App
         {
             try
             {
-                var localSettings = Windows.Storage.ApplicationData.Current.LocalSettings;
-                var provider = (localSettings.Values["StorageProvider"] as string) ?? "Local";
-                var root = localSettings.Values["LocalStoragePath"] as string;
-                if (provider == "Local" && !string.IsNullOrEmpty(root))
-                {
-                    _storage = new LocalFolderStorage(root);
-                }
-                else
-                {
-                    _storage = new LocalFolderStorage();
-                }
+                _storage = AppSettings.Current.CreateProjectStorage();
 
                 var proj = await _storage.LoadProjectAsync(id);
                 if (proj != null)

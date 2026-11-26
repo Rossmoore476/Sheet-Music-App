@@ -7,6 +7,9 @@ using CommunityToolkit.WinUI.Controls;
 using Windows.Storage.Pickers;
 using Windows.Storage;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Sheet_Music_App.Storage;
 
 namespace Sheet_Music_App
 {
@@ -61,55 +64,7 @@ namespace Sheet_Music_App
             }
         }
 
-        private void InitializeStorageSettings()
-        {
-            // detect OneDrive path via environment variable
-            var oneDrivePath = Environment.GetEnvironmentVariable("OneDrive");
-            bool hasOneDrive = !string.IsNullOrEmpty(oneDrivePath) && Directory.Exists(oneDrivePath);
-
-            var storageCombo = this.FindName("StorageProviderCombo") as ComboBox;
-            var localPanel = this.FindName("LocalFolderPanel") as StackPanel;
-            var localPathBox = this.FindName("LocalFolderPathTextBox") as TextBox;
-
-            if (storageCombo != null)
-            {
-                // Load saved preference
-                var localSettings = ApplicationData.Current.LocalSettings;
-                var savedProvider = localSettings.Values["StorageProvider"] as string;
-                var savedPath = localSettings.Values["LocalStoragePath"] as string;
-
-                if (string.IsNullOrEmpty(savedProvider))
-                {
-                    // default to OneDrive if available, otherwise Local
-                    savedProvider = hasOneDrive ? "OneDrive" : "Local";
-                }
-
-                if (savedProvider == "OneDrive")
-                {
-                    storageCombo.SelectedIndex = 0;
-                    if (localPanel != null) localPanel.Visibility = Visibility.Collapsed;
-                }
-                else
-                {
-                    storageCombo.SelectedIndex = 1;
-                    if (localPanel != null) localPanel.Visibility = Visibility.Visible;
-                }
-
-                // Set path textbox
-                if (!string.IsNullOrEmpty(savedPath))
-                {
-                    if (localPathBox != null) localPathBox.Text = savedPath;
-                }
-                else
-                {
-                    // default local path to %USERPROFILE%\Documents\Sheet Music App (avoid OneDrive redirected Documents)
-                    var userProfile = Environment.GetEnvironmentVariable("USERPROFILE") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                    var docs = Path.Combine(userProfile, "Documents");
-                    var defaultPath = Path.Combine(docs, "Sheet Music App");
-                    if (localPathBox != null) localPathBox.Text = defaultPath;
-                }
-            }
-        }
+        private void InitializeStorageSettings() => UpdateStorageUi();
 
         private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
@@ -151,37 +106,67 @@ namespace Sheet_Music_App
             }
         }
 
-        private void StorageProviderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        #region Save location
+
+        // Set while this page selects a combo box item itself, so that isn't taken as the user choosing.
+        private bool _updatingStorageUi;
+
+        /// <summary>Shows the current save location and the buttons that apply to it.</summary>
+        private void UpdateStorageUi()
         {
-            var combo = sender as ComboBox;
-            var localPanel = this.FindName("LocalFolderPanel") as StackPanel;
-            var localPathBox = this.FindName("LocalFolderPathTextBox") as TextBox;
-            if (combo == null) return;
+            var settings = AppSettings.Current;
+            var oneDriveAvailable = AppSettings.OneDriveRoot != null;
+            var onOneDrive = oneDriveAvailable && settings.StorageProvider == AppSettings.OneDriveProvider;
 
-            if (combo.SelectedIndex == 1)
+            OneDriveStorageItem.IsEnabled = oneDriveAvailable;
+            OneDriveStorageItem.Content = oneDriveAvailable ? "OneDrive" : "OneDrive (not set up on this PC)";
+
+            _updatingStorageUi = true;
+            StorageProviderCombo.SelectedItem = onOneDrive ? OneDriveStorageItem : LocalStorageItem;
+            _updatingStorageUi = false;
+
+            // OneDrive: just Open folder. Local: the path with Browse, then Reset to default (greyed out
+            // while the default folder is in use) and Open folder.
+            SaveFolderPathTextBox.Text = settings.ProjectsRoot;
+            LocalFolderPathPanel.Visibility = onOneDrive ? Visibility.Collapsed : Visibility.Visible;
+            ResetLocalFolderButton.Visibility = onOneDrive ? Visibility.Collapsed : Visibility.Visible;
+            ResetLocalFolderButton.IsEnabled = settings.LocalStoragePath != null;
+        }
+
+        private async void OpenSaveFolderButton_Click(object sender, RoutedEventArgs e)
+        {
+            var folder = AppSettings.Current.ProjectsRoot;
+            try
             {
-                // Local selected
-                if (localPanel != null) localPanel.Visibility = Visibility.Visible;
-                ApplicationData.Current.LocalSettings.Values["StorageProvider"] = "Local";
-
-                // Ensure LocalStoragePath is set to the user's Documents/Sheet Music App when switching to Local
-                var savedPath = ApplicationData.Current.LocalSettings.Values["LocalStoragePath"] as string;
-                var oneDrivePath = Environment.GetEnvironmentVariable("OneDrive");
-                var docs = Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents");
-                var defaultPath = Path.Combine(docs, "Sheet Music App");
-
-                if (string.IsNullOrEmpty(savedPath) ||
-                    (!string.IsNullOrEmpty(oneDrivePath) && savedPath != null && savedPath.StartsWith(oneDrivePath, StringComparison.OrdinalIgnoreCase)))
+                // The OneDrive folder may not exist until the first project is saved there.
+                Directory.CreateDirectory(folder);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                 {
-                    ApplicationData.Current.LocalSettings.Values["LocalStoragePath"] = defaultPath;
-                    if (localPathBox != null) localPathBox.Text = defaultPath;
-                }
+                    FileName = folder,
+                    UseShellExecute = true,
+                });
             }
-            else
+            catch (Exception ex)
             {
-                if (localPanel != null) localPanel.Visibility = Visibility.Collapsed;
-                ApplicationData.Current.LocalSettings.Values["StorageProvider"] = "OneDrive";
+                await new ContentDialog
+                {
+                    Title = "Couldn't open the folder",
+                    Content = $"{folder}\n\n{ex.Message}",
+                    CloseButtonText = "OK",
+                    XamlRoot = XamlRoot,
+                }.ShowAsync();
             }
+        }
+
+        private async void StorageProviderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_updatingStorageUi) return;
+
+            // Switching to Local goes back to the local folder chosen before (or the default).
+            var provider = ReferenceEquals(StorageProviderCombo.SelectedItem, OneDriveStorageItem)
+                ? AppSettings.OneDriveProvider
+                : AppSettings.LocalProvider;
+            await ChangeSaveLocationAsync(provider, AppSettings.Current.LocalStoragePath);
         }
 
         private async void BrowseLocalFolderButton_Click(object sender, RoutedEventArgs e)
@@ -199,13 +184,135 @@ namespace Sheet_Music_App
             }
 
             StorageFolder folder = await folderPicker.PickSingleFolderAsync();
-            if (folder != null)
+            if (folder == null) return;
+
+            // Picking the default folder is the same as resetting to it.
+            var path = AppSettings.IsSameFolder(folder.Path, AppSettings.DefaultLocalRoot) ? null : folder.Path;
+            await ChangeSaveLocationAsync(AppSettings.LocalProvider, path);
+        }
+
+        private async void ResetLocalFolderButton_Click(object sender, RoutedEventArgs e) =>
+            await ChangeSaveLocationAsync(AppSettings.LocalProvider, localStoragePath: null);
+
+        /// <summary>
+        /// Switches the save location. If the current location has projects, first asks whether to move
+        /// them to the new one (or cancel). Then saves the choice and refreshes the project list.
+        /// </summary>
+        /// <param name="localStoragePath">The local folder to use or remember; null for the default.</param>
+        private async Task ChangeSaveLocationAsync(string provider, string? localStoragePath)
+        {
+            var settings = AppSettings.Current;
+            var oldRoot = settings.ProjectsRoot;
+            var newRoot = AppSettings.GetProjectsRoot(provider, localStoragePath);
+
+            if (!AppSettings.IsSameFolder(oldRoot, newRoot))
             {
-                var localPathBox = this.FindName("LocalFolderPathTextBox") as TextBox;
-                if (localPathBox != null) localPathBox.Text = folder.Path;
-                ApplicationData.Current.LocalSettings.Values["LocalStoragePath"] = folder.Path;
+                var projectCount = (await new LocalFolderStorage(oldRoot).ListProjectsAsync()).Count();
+                if (projectCount > 0)
+                {
+                    var choice = await AskToMoveProjectsAsync(projectCount, oldRoot, newRoot);
+                    if (choice == ContentDialogResult.None)
+                    {
+                        // Cancelled: stay where we are (and put the combo box back).
+                        UpdateStorageUi();
+                        return;
+                    }
+                    if (choice == ContentDialogResult.Primary)
+                    {
+                        await MoveProjectsAsync(oldRoot, newRoot);
+                    }
+                }
+            }
+
+            settings.StorageProvider = provider;
+            settings.LocalStoragePath = localStoragePath;
+            settings.Save();
+            UpdateStorageUi();
+
+            if (MainWindow.Current != null)
+            {
+                await MainWindow.Current.PopulateProjectNavItemsAsync(suppressNavigation: true);
             }
         }
+
+        /// <returns>Primary to move the projects, Secondary to leave them, None to cancel the change.</returns>
+        private async Task<ContentDialogResult> AskToMoveProjectsAsync(int projectCount, string oldRoot, string newRoot)
+        {
+            var projects = projectCount == 1 ? "1 project" : $"{projectCount} projects";
+            var dialog = new ContentDialog
+            {
+                Title = "Move your projects?",
+                Content = new TextBlock
+                {
+                    TextWrapping = TextWrapping.Wrap,
+                    Text = $"There are {projects} in the current save location:\n{oldRoot}\n\n" +
+                           $"Move them to the new location?\n{newRoot}\n\n" +
+                           "If you don't, they stay where they are, and won't be listed until you switch back.",
+                },
+                PrimaryButtonText = "Move projects",
+                SecondaryButtonText = "Don't move",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = XamlRoot,
+            };
+            return await dialog.ShowAsync();
+        }
+
+        private async Task MoveProjectsAsync(string oldRoot, string newRoot)
+        {
+            StorageProviderCombo.IsEnabled = false;
+            BrowseLocalFolderButton.IsEnabled = false;
+            ResetLocalFolderButton.IsEnabled = false;
+            SaveLocationStatusPanel.Visibility = Visibility.Visible;
+            SaveLocationProgressRing.IsActive = true;
+            SaveLocationProgressRing.Visibility = Visibility.Visible;
+            SaveLocationStatusText.Text = "Moving projects...";
+
+            ProjectMoveResult result;
+            try
+            {
+                // Copying between drives can take a while, so keep it off the UI thread.
+                result = await Task.Run(() => ProjectFolderMover.MoveAll(oldRoot, newRoot));
+            }
+            catch (Exception ex)
+            {
+                result = new ProjectMoveResult(0, new[] { ex.Message });
+            }
+            finally
+            {
+                // (Reset to default is re-enabled, or not, by UpdateStorageUi once the new location is saved.)
+                StorageProviderCombo.IsEnabled = true;
+                BrowseLocalFolderButton.IsEnabled = true;
+                SaveLocationProgressRing.IsActive = false;
+                SaveLocationProgressRing.Visibility = Visibility.Collapsed;
+            }
+
+            SaveLocationStatusText.Text = result.ProjectsMoved == 1
+                ? "Moved 1 project to the new location."
+                : $"Moved {result.ProjectsMoved} projects to the new location.";
+
+            if (result.Problems.Count > 0)
+            {
+                var dialog = new ContentDialog
+                {
+                    Title = "Some things couldn't be moved",
+                    Content = new ScrollViewer
+                    {
+                        Content = new TextBlock
+                        {
+                            TextWrapping = TextWrapping.Wrap,
+                            Text = $"These are still in the old location ({oldRoot}):\n\n• " +
+                                   string.Join("\n• ", result.Problems),
+                        },
+                    },
+                    CloseButtonText = "OK",
+                    XamlRoot = XamlRoot,
+                };
+                await dialog.ShowAsync();
+            }
+        }
+
+        #endregion
 
         private async void Link_Licence(object sender, RoutedEventArgs e)
         {

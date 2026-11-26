@@ -12,21 +12,26 @@ namespace Sheet_Music_App.Storage
     public class LocalFolderStorage : IProjectStorage
     {
         private string _rootPath;
-        private const string ProjectsFolderName = "Projects";
-        private const string ProjectFileName = "project.json";
+        internal const string ProjectsFolderName = "Projects";
+        internal const string ProjectFileName = "project.json";
 
+        /// <param name="rootPath">The save location; null for the default local one. Pages should use
+        /// <see cref="AppSettings.CreateProjectStorage"/>, which passes the location the user chose.</param>
         public LocalFolderStorage(string? rootPath = null)
         {
-            _rootPath = rootPath ?? GetDefaultDocumentsPath();
+            _rootPath = rootPath ?? AppSettings.DefaultLocalRoot;
             EnsureRoot();
         }
 
-        // Return the expected project folder path for a given project model
-        public string GetProjectFolderPath(Project project)
-        {
-            var projectFolder = Path.Combine(_rootPath, ProjectsFolderName, MakeSafeProjectFolderName(project));
-            return projectFolder;
-        }
+        /// <summary>
+        /// The folder a project's files live in: the one holding its project.json, found by Id. Folders are
+        /// named "&lt;id&gt;-&lt;name&gt;" with the name the project had when it was created, and keep that name
+        /// after a rename, so the folder can't be worked out from the current name. Only a project that
+        /// hasn't been saved yet gets a folder named from its current name.
+        /// </summary>
+        public string GetProjectFolderPath(Project project) =>
+            FindProjectDirectory(project.Id)
+            ?? Path.Combine(_rootPath, ProjectsFolderName, MakeSafeProjectFolderName(project));
 
         public Task SetRootPathAsync(string rootPath, CancellationToken ct = default)
         {
@@ -54,6 +59,12 @@ namespace Sheet_Music_App.Storage
         {
             var dir = FindProjectDirectory(projectId);
             if (dir == null) return;
+
+            // Stray folders of the project's files go too (see MergeStrayFolders).
+            foreach (var stray in GetStrayFolders(projectId, dir))
+            {
+                Directory.Delete(stray, true);
+            }
             Directory.Delete(dir, true);
             await Task.CompletedTask;
         }
@@ -62,6 +73,8 @@ namespace Sheet_Music_App.Storage
         {
             var dir = FindProjectDirectory(projectId);
             if (dir == null) return null;
+
+            MergeStrayFolders(projectId, dir);
 
             var projectFile = Path.Combine(dir, ProjectFileName);
             if (!File.Exists(projectFile)) return null;
@@ -136,14 +149,6 @@ namespace Sheet_Music_App.Storage
             Directory.CreateDirectory(projectsRoot);
         }
 
-        private static string GetDefaultDocumentsPath()
-        {
-            // Use USERPROFILE\Documents to avoid OneDrive redirected Documents folders
-            var userProfile = Environment.GetEnvironmentVariable("USERPROFILE") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var docs = Path.Combine(userProfile, "Documents");
-            return Path.Combine(docs, "Sheet Music App");
-        }
-
         private static string MakeSafeProjectFolderName(Project project)
         {
             var safe = string.IsNullOrWhiteSpace(project.Name) ? project.Id.ToString() : project.Name;
@@ -160,11 +165,16 @@ namespace Sheet_Music_App.Storage
             return name;
         }
 
+        /// <summary>The folder holding the project.json for this project, or null if there isn't one.</summary>
         private string? FindProjectDirectory(Guid projectId)
         {
             var projectsRoot = Path.Combine(_rootPath, ProjectsFolderName);
             if (!Directory.Exists(projectsRoot)) return null;
-            var dirs = Directory.GetDirectories(projectsRoot);
+
+            // Folders are named "<id>-<name>", so look in those first; then the rest, in case one
+            // was renamed by hand.
+            var likely = Directory.GetDirectories(projectsRoot, projectId + "-*");
+            var dirs = likely.Concat(Directory.GetDirectories(projectsRoot).Except(likely, StringComparer.OrdinalIgnoreCase));
             foreach (var dir in dirs)
             {
                 var projectFile = Path.Combine(dir, ProjectFileName);
@@ -182,6 +192,83 @@ namespace Sheet_Music_App.Storage
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Other folders named for this project ("&lt;id&gt;-...") that have no project.json: where earlier
+        /// versions put files added after the project was renamed (they made a new folder from the new name).
+        /// </summary>
+        private IEnumerable<string> GetStrayFolders(Guid projectId, string projectDir)
+        {
+            var projectsRoot = Path.Combine(_rootPath, ProjectsFolderName);
+            return Directory.GetDirectories(projectsRoot, projectId + "-*")
+                .Where(dir => !AppSettings.IsSameFolder(dir, projectDir)
+                              && !File.Exists(Path.Combine(dir, ProjectFileName)));
+        }
+
+        /// <summary>
+        /// Puts a project split across folders by an earlier version back together, by moving the files
+        /// in its stray folders into its real one. A file the real folder lacks is moved in; an identical
+        /// copy of one it has is dropped; a different file with the same name is left where it is, so
+        /// nothing is lost. Emptied stray folders are removed. Safe to run every time a project is opened.
+        /// </summary>
+        private void MergeStrayFolders(Guid projectId, string projectDir)
+        {
+            foreach (var stray in GetStrayFolders(projectId, projectDir).ToList())
+            {
+                try
+                {
+                    foreach (var file in Directory.GetFiles(stray, "*", SearchOption.AllDirectories))
+                    {
+                        var target = Path.Combine(projectDir, Path.GetRelativePath(stray, file));
+                        if (!File.Exists(target))
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                            File.Move(file, target);
+                        }
+                        else if (FilesAreIdentical(file, target))
+                        {
+                            File.Delete(file);
+                        }
+                    }
+                    DeleteEmptyFolders(stray);
+                }
+                catch (Exception ex)
+                {
+                    // Try again the next time the project is opened.
+                    System.Diagnostics.Debug.WriteLine($"Couldn't merge {stray} into {projectDir}: {ex}");
+                }
+            }
+        }
+
+        private static bool FilesAreIdentical(string a, string b)
+        {
+            if (new FileInfo(a).Length != new FileInfo(b).Length) return false;
+
+            using var streamA = File.OpenRead(a);
+            using var streamB = File.OpenRead(b);
+            var bufferA = new byte[81920];
+            var bufferB = new byte[81920];
+            int read;
+            while ((read = streamA.Read(bufferA, 0, bufferA.Length)) > 0)
+            {
+                streamB.ReadExactly(bufferB, 0, read);
+                if (!bufferA.AsSpan(0, read).SequenceEqual(bufferB.AsSpan(0, read))) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Removes the empty folders inside <paramref name="folder"/>, then the folder itself if it's empty.</summary>
+        private static void DeleteEmptyFolders(string folder)
+        {
+            foreach (var child in Directory.GetDirectories(folder))
+            {
+                DeleteEmptyFolders(child);
+            }
+            if (!Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                Directory.Delete(folder);
+            }
         }
 
         private static async Task WriteJsonAtomicAsync<T>(string filePath, T value, CancellationToken ct = default)

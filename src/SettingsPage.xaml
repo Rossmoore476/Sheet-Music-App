@@ -84,14 +84,31 @@
                         <StackPanel Spacing="8">
                             <TextBlock Text="Choose where projects and related files are stored." TextWrapping="Wrap" />
                             <ComboBox x:Name="StorageProviderCombo" SelectionChanged="StorageProviderCombo_SelectionChanged">
-                                <ComboBoxItem Content="OneDrive" />
-                                <ComboBoxItem Content="Local" />
+                                <!-- Disabled (with a tooltip) when OneDrive isn't set up on this PC -->
+                                <ComboBoxItem x:Name="OneDriveStorageItem" Content="OneDrive" />
+                                <ComboBoxItem x:Name="LocalStorageItem" Content="Local" />
                             </ComboBox>
 
-                            <!-- Local folder selection shown when Local is selected -->
-                            <StackPanel x:Name="LocalFolderPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
-                                <TextBox x:Name="LocalFolderPathTextBox" Width="420" IsReadOnly="True" />
+                            <!-- Local only: the folder projects are saved in, and Browse to choose another -->
+                            <StackPanel x:Name="LocalFolderPathPanel" Orientation="Horizontal" Spacing="8">
+                                <TextBox x:Name="SaveFolderPathTextBox"
+                                         Width="420"
+                                         IsReadOnly="True"
+                                         AutomationProperties.Name="Save folder" />
                                 <Button x:Name="BrowseLocalFolderButton" Content="Browse..." Click="BrowseLocalFolderButton_Click" />
+                            </StackPanel>
+
+                            <!-- Reset to default is Local only, and greyed out while the default folder is in use.
+                                 Open folder opens the save folder (local or OneDrive) in File Explorer. -->
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="ResetLocalFolderButton" Content="Reset to default" Click="ResetLocalFolderButton_Click" />
+                                <Button x:Name="OpenSaveFolderButton" Content="Open folder" Click="OpenSaveFolderButton_Click" />
+                            </StackPanel>
+
+                            <!-- Shown while projects are being moved to a new location -->
+                            <StackPanel x:Name="SaveLocationStatusPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                                <ProgressRing x:Name="SaveLocationProgressRing" Width="16" Height="16" IsActive="False" />
+                                <TextBlock x:Name="SaveLocationStatusText" VerticalAlignment="Center" TextWrapping="Wrap" />
                             </StackPanel>
                         </StackPanel>
                     </toolkit:SettingsCard.Description>
