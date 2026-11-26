@@ -52,7 +52,11 @@
         </NavigationView>
 
         <!-- Fullscreen overlay for project "Open" view. Hidden by default. Sits above the NavigationView. -->
-        <Grid x:Name="FullscreenOverlay" Visibility="Collapsed" Background="{ThemeResource SystemControlBackgroundChromeMediumLowBrush}">
+        <Grid x:Name="FullscreenOverlay" Visibility="Collapsed">
+            <!-- Covers the NavigationView behind an open project. A separate element (not the grid's
+                 Background) so present mode can hide it and let the window's Mica show, without losing
+                 the theme-aware brush. -->
+            <Border x:Name="FullscreenOverlayBackground" Background="{ThemeResource SystemControlBackgroundChromeMediumLowBrush}" />
             <Frame x:Name="FullscreenFrame" />
         </Grid>
     </Grid>

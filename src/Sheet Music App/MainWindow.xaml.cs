@@ -16,6 +16,8 @@ using Windows.Foundation;
 using Windows.Foundation.Collections;
 using Sheet_Music_App.Storage;
 using Microsoft.UI.Text;
+using Microsoft.UI.Input;
+using Microsoft.UI.Windowing;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -91,6 +93,104 @@ namespace Sheet_Music_App
                 try { nvSample.SelectedItem = _lastSelectedItem; } catch { }
             }
         }
+
+        #region Present mode
+
+        // Whether EnterPresentMode maximized the window, so ExitPresentMode knows to restore it.
+        private bool _maximizedForPresent;
+
+        /// <summary>
+        /// Gives the whole window to the present view: the content extends up into the title bar, so the
+        /// page fills the window with only the caption buttons drawn over it, and the window is maximized.
+        /// Everything else in the window is hidden so its Mica backdrop shows around the page.
+        /// </summary>
+        public void EnterPresentMode()
+        {
+            ExtendsContentIntoTitleBar = true;
+            ClearTitleBarDragRegion();
+            SizeChanged += PresentMode_SizeChanged;
+
+            nvSample.Visibility = Visibility.Collapsed;
+            FullscreenOverlayBackground.Visibility = Visibility.Collapsed;
+
+            UpdatePresentCaptionButtonColors();
+            if (Content is FrameworkElement root)
+            {
+                root.ActualThemeChanged += PresentMode_ActualThemeChanged;
+            }
+
+            if (AppWindow.Presenter is OverlappedPresenter presenter && presenter.State != OverlappedPresenterState.Maximized)
+            {
+                presenter.Maximize();
+                _maximizedForPresent = true;
+            }
+        }
+
+        /// <summary>Puts the title bar back, and the window's size if EnterPresentMode maximized it.</summary>
+        public void ExitPresentMode()
+        {
+            SizeChanged -= PresentMode_SizeChanged;
+            if (Content is FrameworkElement root)
+            {
+                root.ActualThemeChanged -= PresentMode_ActualThemeChanged;
+            }
+            ExtendsContentIntoTitleBar = false;
+
+            nvSample.Visibility = Visibility.Visible;
+            FullscreenOverlayBackground.Visibility = Visibility.Visible;
+
+            // null means the default colours.
+            var titleBar = AppWindow.TitleBar;
+            titleBar.ButtonBackgroundColor = null;
+            titleBar.ButtonForegroundColor = null;
+            titleBar.ButtonHoverBackgroundColor = null;
+            titleBar.ButtonHoverForegroundColor = null;
+            titleBar.ButtonPressedBackgroundColor = null;
+            titleBar.ButtonPressedForegroundColor = null;
+            titleBar.ButtonInactiveBackgroundColor = null;
+            titleBar.ButtonInactiveForegroundColor = null;
+
+            // Leave it alone if the user un-maximized it themselves while presenting.
+            if (_maximizedForPresent && AppWindow.Presenter is OverlappedPresenter presenter && presenter.State == OverlappedPresenterState.Maximized)
+            {
+                presenter.Restore();
+            }
+            _maximizedForPresent = false;
+        }
+
+        /// <summary>
+        /// With the content extended into the title bar, WinUI makes the top 32px strip a window drag area,
+        /// which would swallow clicks on the Back button and taps on the top of the page. Present mode has
+        /// no drag area, so clear it. WinUI puts it back after every resize, hence PresentMode_SizeChanged.
+        /// </summary>
+        private void ClearTitleBarDragRegion() =>
+            InputNonClientPointerSource.GetForWindowId(AppWindow.Id).ClearRegionRects(NonClientRegionKind.Caption);
+
+        private void PresentMode_SizeChanged(object sender, WindowSizeChangedEventArgs args) => ClearTitleBarDragRegion();
+
+        /// <summary>
+        /// Solid caption buttons in the present view's colours for the current theme, matching its Back
+        /// button. (The close button still turns red on hover; Windows always does that.)
+        /// </summary>
+        private void UpdatePresentCaptionButtonColors()
+        {
+            var theme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Light;
+            var colors = PresentView.GetChromeColors(theme);
+
+            var titleBar = AppWindow.TitleBar;
+            titleBar.ButtonBackgroundColor = colors.Background;
+            titleBar.ButtonForegroundColor = colors.Foreground;
+            titleBar.ButtonHoverBackgroundColor = colors.BackgroundPointerOver;
+            titleBar.ButtonHoverForegroundColor = colors.Foreground;
+            titleBar.ButtonPressedBackgroundColor = colors.BackgroundPressed;
+            titleBar.ButtonPressedForegroundColor = colors.ForegroundPressed;
+            titleBar.ButtonInactiveBackgroundColor = colors.Background;
+            titleBar.ButtonInactiveForegroundColor = colors.ForegroundInactive;
+        }
+
+        private void PresentMode_ActualThemeChanged(FrameworkElement sender, object args) => UpdatePresentCaptionButtonColors();
+
+        #endregion
 
         public async System.Threading.Tasks.Task PopulateProjectNavItemsAsync(bool suppressNavigation = false)
         {

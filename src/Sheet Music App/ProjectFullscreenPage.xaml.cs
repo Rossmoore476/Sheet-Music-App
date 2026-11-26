@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using Sheet_Music_App.Storage;
@@ -43,6 +44,15 @@ namespace Sheet_Music_App
         private RibbonDisplayMode _ribbonDisplayMode = RibbonDisplayMode.AlwaysShow;
         private Microsoft.UI.Xaml.Controls.SelectorBarItem? _lastSelectedTab;
 
+        // The project's pieces in order, and the first rendered page of each (filled in as pages stream in).
+        // A piece with no page here yet is still loading or has no PDF.
+        private readonly List<Piece> _pieces = new();
+        private readonly Dictionary<Piece, FrameworkElement> _pieceFirstPages = new();
+
+        // Each rendered page's image, in the same order as PdfPagesPanel.Children. The present view
+        // shows these; it keeps the same list, so pages that load while presenting are there too.
+        private readonly List<ImageSource> _pageImages = new();
+
         public ProjectFullscreenPage()
         {
             this.InitializeComponent();
@@ -54,6 +64,7 @@ namespace Sheet_Music_App
             // handledEventsToo: the document ScrollViewer marks pointer events handled.
             AddHandler(PointerPressedEvent, new PointerEventHandler(Page_PointerPressed), true);
             KeyDown += Page_KeyDown;
+            PresentViewControl.ExitRequested += PresentView_ExitRequested;
 
             SetRibbonDisplayMode(LoadRibbonDisplayMode(), save: false);
         }
@@ -220,12 +231,54 @@ namespace Sheet_Music_App
             MainWindow.Current?.CloseProjectFullscreen();
         }
 
-        private async void PresentButton_Click(object sender, RoutedEventArgs e)
+        #region Present view
+
+        private void PresentButton_Click(object sender, RoutedEventArgs e) => EnterPresentView();
+
+        /// <summary>Shows the page being read (the one under the middle of the view) full screen.</summary>
+        private void EnterPresentView()
         {
-            var dlg = new ContentDialog { Title = "Present", Content = "Present not implemented.", CloseButtonText = "OK" };
-            if (this.XamlRoot != null) dlg.XamlRoot = this.XamlRoot;
-            await dlg.ShowAsync();
+            // Nothing to present until the first page has rendered.
+            if (_pageImages.Count == 0 || PresentViewControl.Visibility == Visibility.Visible) return;
+
+            var startPage = GetCurrentPage() is FrameworkElement page ? PdfPagesPanel.Children.IndexOf(page) : 0;
+            HideRibbonOverlay();
+            MainWindow.Current?.EnterPresentMode();
+
+            // Hide the editor: it would cover the Mica behind the page, and the Present button would
+            // otherwise keep keyboard focus (so Space or Enter would "press" it again behind the view).
+            EditorView.Visibility = Visibility.Collapsed;
+            PresentViewControl.Show(_pageImages, Math.Max(0, startPage));
+            PresentViewControl.Visibility = Visibility.Visible;
+
+            // Focus keeps Tab inside the view. (The page-turn keys work without it.) A just-shown
+            // element can refuse focus until it has been laid out, so try again once it has.
+            if (!PresentViewControl.Focus(FocusState.Programmatic))
+            {
+                DispatcherQueue.TryEnqueue(() => PresentViewControl.Focus(FocusState.Programmatic));
+            }
         }
+
+        private void PresentView_ExitRequested(object? sender, EventArgs e)
+        {
+            var page = PresentViewControl.CurrentPage;
+            PresentViewControl.Visibility = Visibility.Collapsed;
+            EditorView.Visibility = Visibility.Visible;
+            MainWindow.Current?.ExitPresentMode();
+
+            // Come back to the page that was being presented, at the top of the view. Lay out at the
+            // restored window size first, so a fit-to-width or fit-to-height zoom is worked out for the
+            // size the document now has.
+            UpdateLayout();
+            if (page < PdfPagesPanel.Children.Count && PdfPagesPanel.Children[page] is FrameworkElement pageElement)
+            {
+                var zoom = GetFitZoomFactor(_fitMode) ?? PdfScrollViewer.ZoomFactor;
+                PdfScrollViewer.ChangeView(null, pageElement.ActualOffset.Y * zoom, zoom, disableAnimation: true);
+            }
+            PresentButton.Focus(FocusState.Programmatic);
+        }
+
+        #endregion
 
         #region Zoom
 
@@ -404,6 +457,67 @@ namespace Sheet_Music_App
 
         #endregion
 
+        #region Jump
+
+        private void JumpToTopButton_Click(object sender, RoutedEventArgs e) => ScrollToVertical(0);
+
+        // While pages are still streaming in, this is the end of what has loaded so far.
+        private void JumpToBottomButton_Click(object sender, RoutedEventArgs e) => ScrollToVertical(PdfScrollViewer.ScrollableHeight);
+
+        private void JumpToPieceFlyout_Opening(object sender, object e)
+        {
+            JumpToPieceFlyout.Items.Clear();
+
+            if (_pieces.Count == 0)
+            {
+                JumpToPieceFlyout.Items.Add(new MenuFlyoutItem { Text = "No pieces", IsEnabled = false });
+                return;
+            }
+
+            for (int i = 0; i < _pieces.Count; i++)
+            {
+                var piece = _pieces[i];
+                var title = string.IsNullOrWhiteSpace(piece.Title) ? $"Piece {i + 1}" : piece.Title;
+                var item = new MenuFlyoutItem
+                {
+                    Text = title,
+                    // Nothing to scroll to until the piece's first page has rendered.
+                    IsEnabled = _pieceFirstPages.ContainsKey(piece),
+                };
+                if (!string.IsNullOrWhiteSpace(piece.Composer))
+                {
+                    // Composer in smaller text under the title (the template reads it from Tag).
+                    // Pieces without one keep the default single-line item.
+                    item.Tag = piece.Composer.Trim();
+                    item.Template = (ControlTemplate)Resources["MenuFlyoutItemWithSubtitleTemplate"];
+                    AutomationProperties.SetName(item, $"{title}, {piece.Composer.Trim()}");
+                }
+                item.Click += (_, _) => JumpToPiece(piece);
+                JumpToPieceFlyout.Items.Add(item);
+            }
+        }
+
+        private void JumpToPiece(Piece piece)
+        {
+            if (!_pieceFirstPages.TryGetValue(piece, out var firstPage)) return;
+
+            // Page offsets are unzoomed, relative to the pages panel (which has no top padding);
+            // scroll offsets are zoomed. Line the top of the piece up with the top of the viewport.
+            ScrollToVertical(firstPage.ActualOffset.Y * PdfScrollViewer.ZoomFactor);
+        }
+
+        private void ScrollToVertical(double offset)
+        {
+            var clamped = Math.Clamp(offset, 0, PdfScrollViewer.ScrollableHeight);
+            PdfScrollViewer.ChangeView(null, clamped, null, disableAnimation: false);
+
+            // In "Show tabs only" mode the open ribbon covers the top of the document,
+            // which is exactly where a jump lands, so close it.
+            HideRibbonOverlay();
+        }
+
+        #endregion
+
         protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
         {
             base.OnNavigatedTo(e);
@@ -462,6 +576,10 @@ namespace Sheet_Music_App
             _widestPageWidth = 0;
             _tallestPageHeight = 0;
             _fitMode = FitMode.Width;
+            _pieces.Clear();
+            _pieces.AddRange(proj.Pieces);
+            _pieceFirstPages.Clear();
+            _pageImages.Clear();
 
             if (_storage == null) return;
 
@@ -504,7 +622,10 @@ namespace Sheet_Music_App
                         var pdfDoc = await WinPdf.PdfDocument.LoadFromFileAsync(storageFile);
                         for (uint i = 0; i < pdfDoc.PageCount; i++)
                         {
-                            PdfPagesPanel.Children.Add(await RenderPageAsync(pdfDoc, i, piece.Title));
+                            var (pageElement, pageImage) = await RenderPageAsync(pdfDoc, i, piece.Title);
+                            PdfPagesPanel.Children.Add(pageElement);
+                            _pageImages.Add(pageImage);
+                            _pieceFirstPages.TryAdd(piece, pageElement);
 
                             // The music is visible once the first page is in; later pages keep streaming in behind it.
                             if (PdfPagesPanel.Children.Count == 1) ShowLoadingIndicator(false);
@@ -518,7 +639,8 @@ namespace Sheet_Music_App
             }
         }
 
-        private async Task<UIElement> RenderPageAsync(WinPdf.PdfDocument pdfDoc, uint pageIndex, string pieceTitle)
+        /// <returns>The page's card for the document, and its rendered image (shared with the present view).</returns>
+        private async Task<(FrameworkElement Card, ImageSource Image)> RenderPageAsync(WinPdf.PdfDocument pdfDoc, uint pageIndex, string pieceTitle)
         {
             using var page = pdfDoc.GetPage(pageIndex);
             using var ras = new InMemoryRandomAccessStream();
@@ -562,7 +684,7 @@ namespace Sheet_Music_App
                 }
             }
 
-            return new Border
+            var card = new Border
             {
                 Child = img,
                 // Sheet music is printed on white regardless of the app theme.
@@ -571,6 +693,7 @@ namespace Sheet_Music_App
                 BorderThickness = new Thickness(1),
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
+            return (card, bitmap);
         }
     }
 }

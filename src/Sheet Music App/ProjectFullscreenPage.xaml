@@ -157,251 +157,482 @@
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="TextAlignment" Value="Center" />
         </Style>
+
+        <!-- Small ribbon command: icon beside a caption, stacked in rows (as in Word).
+             It must be BasedOn the default style: an explicit Style replaces the implicit WinUI one,
+             and without BasedOn a Button falls back to the older square-cornered template. -->
+        <Style x:Key="RibbonSmallButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <!-- The same for a DropDownButton. No BasedOn: its default style ("DefaultDropDownButtonStyle")
+             isn't a resource app XAML can look up, and referencing it crashes the page on load. It isn't
+             needed either: unlike Button, DropDownButton's built-in style is already the rounded one
+             (with the chevron), and it still supplies the template under this setter-only style. -->
+        <Style x:Key="RibbonSmallDropDownButtonStyle" TargetType="DropDownButton">
+            <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <!-- Jump to piece menu item with the composer in smaller text under the title.
+             MenuFlyoutItem only has Text, so the composer goes in Tag. Code-behind sets this as each
+             item's Template (not Style), so the rest of the default menu item style still applies.
+             A copy of the WinUI 1.8 MenuFlyoutItem template (generic.xaml, DefaultMenuFlyoutItemStyle)
+             with TextBlock wrapped in TextPanel next to SubtitleTextBlock; the placeholder margins
+             now go on TextPanel so both lines move together. The two StaticResource thicknesses
+             (MenuFlyoutItemMargin, MenuFlyoutItemThemePaddingNarrow) are inlined as their values,
+             since WinUI's internal StaticResources aren't always visible to app XAML.
+             Everything else is unchanged. -->
+        <ControlTemplate x:Key="MenuFlyoutItemWithSubtitleTemplate" TargetType="MenuFlyoutItem">
+            <Grid x:Name="LayoutRoot" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Margin="4,2,4,2" CornerRadius="{TemplateBinding CornerRadius}">
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="CommonStates">
+                        <VisualState x:Name="Normal" />
+
+                        <VisualState x:Name="PointerOver">
+                            <VisualState.Setters>
+                                <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPointerOver}" />
+                                <Setter Target="TextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPointerOver}" />
+                                <Setter Target="IconContent.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPointerOver}" />
+                                <Setter Target="KeyboardAcceleratorTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver}" />
+                            </VisualState.Setters>
+                        </VisualState>
+
+                        <VisualState x:Name="Pressed">
+                            <VisualState.Setters>
+                                <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPressed}" />
+                                <Setter Target="TextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPressed}" />
+                                <Setter Target="IconContent.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPressed}" />
+                                <Setter Target="KeyboardAcceleratorTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForegroundPressed}" />
+                            </VisualState.Setters>
+                        </VisualState>
+
+                        <VisualState x:Name="Disabled">
+                            <VisualState.Setters>
+                                <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundDisabled}" />
+                                <Setter Target="TextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
+                                <Setter Target="SubtitleTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
+                                <Setter Target="IconContent.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
+                                <Setter Target="KeyboardAcceleratorTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForegroundDisabled}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+
+                    <VisualStateGroup x:Name="CheckPlaceholderStates">
+                        <VisualState x:Name="NoPlaceholder" />
+                        <VisualState x:Name="CheckPlaceholder">
+                            <VisualState.Setters>
+                                <Setter Target="TextPanel.Margin" Value="{ThemeResource MenuFlyoutItemPlaceholderThemeThickness}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState x:Name="IconPlaceholder">
+                            <VisualState.Setters>
+                                <Setter Target="TextPanel.Margin" Value="{ThemeResource MenuFlyoutItemPlaceholderThemeThickness}" />
+                                <Setter Target="IconRoot.Visibility" Value="Visible" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState x:Name="CheckAndIconPlaceholder">
+                            <VisualState.Setters>
+                                <Setter Target="TextPanel.Margin" Value="{ThemeResource MenuFlyoutItemDoublePlaceholderThemeThickness}" />
+                                <Setter Target="IconRoot.Margin" Value="{ThemeResource MenuFlyoutItemPlaceholderThemeThickness}" />
+                                <Setter Target="IconRoot.Visibility" Value="Visible" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+
+                    <!-- Narrow padding is only applied when flyout was invoked with pen, mouse or keyboard. -->
+                    <!-- Default padding is applied for all other cases including touch. -->
+                    <VisualStateGroup x:Name="PaddingSizeStates">
+                        <VisualState x:Name="DefaultPadding" />
+                        <VisualState x:Name="NarrowPadding">
+                            <Storyboard>
+                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Padding">
+                                    <DiscreteObjectKeyFrame KeyTime="0" Value="11,4,11,7" />
+                                </ObjectAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </VisualState>
+                    </VisualStateGroup>
+
+                    <VisualStateGroup x:Name="KeyboardAcceleratorTextVisibility">
+                        <VisualState x:Name="KeyboardAcceleratorTextCollapsed" />
+                        <VisualState x:Name="KeyboardAcceleratorTextVisible">
+                            <VisualState.Setters>
+                                <Setter Target="KeyboardAcceleratorTextBlock.Visibility" Value="Visible" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Viewbox x:Name="IconRoot" HorizontalAlignment="Left" VerticalAlignment="Center" Width="16" Height="16" Visibility="Collapsed">
+                    <ContentPresenter x:Name="IconContent" Content="{TemplateBinding Icon}" Foreground="{TemplateBinding Foreground}" />
+                </Viewbox>
+                <StackPanel x:Name="TextPanel" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                    <TextBlock x:Name="TextBlock" Text="{TemplateBinding Text}" TextTrimming="{ThemeResource MenuFlyoutItemTextTrimming}" Foreground="{TemplateBinding Foreground}" />
+                    <TextBlock x:Name="SubtitleTextBlock"
+                               Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                               Style="{ThemeResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="NoWrap" />
+                </StackPanel>
+                <TextBlock x:Name="KeyboardAcceleratorTextBlock" Grid.Column="1" Style="{ThemeResource CaptionTextBlockStyle}" Text="{TemplateBinding KeyboardAcceleratorTextOverride}" MinWidth="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KeyboardAcceleratorTextMinWidth}" Margin="24,4,0,0" Foreground="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForeground}" TextAlignment="Right" HorizontalAlignment="Right" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+            </Grid>
+        </ControlTemplate>
+
+        <!-- Square, icon-only small ribbon command -->
+        <Style x:Key="RibbonIconButtonStyle" TargetType="Button" BasedOn="{StaticResource RibbonSmallButtonStyle}">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
     </Page.Resources>
 
-    <Grid Padding="0" Background="{ThemeResource SystemControlBackgroundChromeMediumLowBrush}" xmlns:controls="using:Microsoft.UI.Xaml.Controls">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid xmlns:controls="using:Microsoft.UI.Xaml.Controls">
+        <!-- The editor: tabs, ribbon and document. Collapsed while presenting, so nothing in it can
+             show through or keep keyboard focus, and the window's Mica shows behind the present view. -->
+        <Grid x:Name="EditorView" Background="{ThemeResource SystemControlBackgroundChromeMediumLowBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-        <!-- Header background behind the tab bar and the docked ribbon, with a divider below.
-             When the ribbon is in "Show tabs only" mode, row 1 is empty so this only covers the tab bar. -->
-        <Border x:Name="HeaderBackground"
-                Grid.Row="0"
-                Grid.RowSpan="2"
-                Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
-                BorderBrush="{ThemeResource SystemControlDisabledBaseLowBrush}"
-                BorderThickness="0,0,0,1" />
+            <!-- Header background behind the tab bar and the docked ribbon, with a divider below.
+                 When the ribbon is in "Show tabs only" mode, row 1 is empty so this only covers the tab bar. -->
+            <Border x:Name="HeaderBackground"
+                    Grid.Row="0"
+                    Grid.RowSpan="2"
+                    Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
+                    BorderBrush="{ThemeResource SystemControlDisabledBaseLowBrush}"
+                    BorderThickness="0,0,0,1" />
 
-        <!-- Tab bar -->
-        <Grid Grid.Row="0" Padding="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+            <!-- Tab bar -->
+            <Grid Grid.Row="0" Padding="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
-            <!-- Left area: File button and selector bar -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="12" Grid.Column="0">
-                <!-- File button with dropdown -->
-                <Button x:Name="FileButton" Content="File" HorizontalAlignment="Left">
-                    <Button.Flyout>
-                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                            <MenuFlyoutItem Text="Save" Click="FileSaveMenuItem_Click" />
-                            <MenuFlyoutItem Text="Close" Click="FileCloseMenuItem_Click" />
-                        </MenuFlyout>
-                    </Button.Flyout>
-                </Button>
-
-                <!-- Selector bar for ribbon tabs -->
-                <controls:SelectorBar x:Name="RibbonSelectorBar" SelectionChanged="RibbonSelector_SelectionChanged" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <controls:SelectorBarItem x:Name="DrawItem" Text="Draw" />
-                    <controls:SelectorBarItem x:Name="InsertItem" Text="Insert" />
-                    <controls:SelectorBarItem x:Name="ViewItem" Text="View" />
-                </controls:SelectorBar>
-            </StackPanel>
-
-            <!-- Middle area: project title, right of the ribbon tabs -->
-            <TextBlock x:Name="FullscreenTitle"
-                       Grid.Column="1"
-                       Margin="24,0,12,0"
-                       Style="{StaticResource SubtitleTextBlockStyle}"
-                       VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis"
-                       TextWrapping="NoWrap"
-                       Text="Project" />
-
-            <!-- Right area: Present button -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Grid.Column="2">
-                <Button x:Name="PresentButton" Content="Present" Click="PresentButton_Click" />
-            </StackPanel>
-        </Grid>
-
-        <!-- Ribbon host. Docked in row 1 ("Always show the ribbon"), or moved to row 2 and drawn
-             over the top of the document while open ("Show tabs only") -->
-        <Border x:Name="RibbonHost"
-                Grid.Row="1"
-                VerticalAlignment="Top"
-                Canvas.ZIndex="1"
-                Padding="12,0,12,0"
-                Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
-                BorderBrush="{ThemeResource SystemControlDisabledBaseLowBrush}"
-                BorderThickness="0">
-            <!-- Word-style ribbon: a fixed-height command band made of labelled groups.
-                 The height stays the same across tabs so the document doesn't jump when switching. -->
-            <Border Height="{StaticResource RibbonHeight}"
-                    Background="{ThemeResource LayerFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource OverlayCornerRadius}">
-                <Grid>
-                    <ScrollViewer HorizontalScrollMode="Auto"
-                                  HorizontalScrollBarVisibility="Hidden"
-                                  VerticalScrollMode="Disabled"
-                                  VerticalScrollBarVisibility="Disabled">
-                        <Grid>
-                            <!-- Draw tab -->
-                            <StackPanel x:Name="DrawRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Visible">
-                                <Grid Style="{StaticResource RibbonGroupStyle}">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="*" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Text="DRAW RIBBON PLACEHOLDER TEXT" Style="{StaticResource RibbonPlaceholderTextStyle}" />
-                                    <TextBlock Grid.Row="1" Text="Draw" Style="{StaticResource RibbonGroupLabelStyle}" />
-                                </Grid>
-                                <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
-                            </StackPanel>
-
-                            <!-- Insert tab -->
-                            <StackPanel x:Name="InsertRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Collapsed">
-                                <Grid Style="{StaticResource RibbonGroupStyle}">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="*" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Text="INSERT RIBBON PLACEHOLDER TEXT" Style="{StaticResource RibbonPlaceholderTextStyle}" />
-                                    <TextBlock Grid.Row="1" Text="Insert" Style="{StaticResource RibbonGroupLabelStyle}" />
-                                </Grid>
-                                <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
-                            </StackPanel>
-
-                            <!-- View tab -->
-                            <StackPanel x:Name="ViewRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Collapsed">
-                                <!-- Zoom group -->
-                                <Grid Style="{StaticResource RibbonGroupStyle}">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="*" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-
-                                    <StackPanel Orientation="Horizontal" Spacing="2">
-                                        <Button x:Name="ZoomOutButton"
-                                                Style="{StaticResource RibbonLargeButtonStyle}"
-                                                ToolTipService.ToolTip="Zoom out (Ctrl+Minus)"
-                                                AutomationProperties.Name="Zoom out"
-                                                Click="ZoomOutButton_Click">
-                                            <StackPanel Spacing="4">
-                                                <SymbolIcon Symbol="ZoomOut" />
-                                                <TextBlock Text="Zoom out" Style="{StaticResource RibbonButtonCaptionStyle}" />
-                                            </StackPanel>
-                                        </Button>
-
-                                        <TextBox x:Name="ZoomLevelBox"
-                                                 Style="{StaticResource TextBoxWithoutClearButtonStyle}"
-                                                 Text="100%"
-                                                 Width="72"
-                                                 Margin="4,0"
-                                                 VerticalAlignment="Center"
-                                                 TextAlignment="Center"
-                                                 InputScope="Number"
-                                                 ToolTipService.ToolTip="Zoom level (25% to 400%)"
-                                                 AutomationProperties.Name="Zoom level"
-                                                 KeyDown="ZoomLevelBox_KeyDown"
-                                                 LostFocus="ZoomLevelBox_LostFocus" />
-
-                                        <Button x:Name="ZoomInButton"
-                                                Style="{StaticResource RibbonLargeButtonStyle}"
-                                                ToolTipService.ToolTip="Zoom in (Ctrl+Plus)"
-                                                AutomationProperties.Name="Zoom in"
-                                                Click="ZoomInButton_Click">
-                                            <StackPanel Spacing="4">
-                                                <SymbolIcon Symbol="ZoomIn" />
-                                                <TextBlock Text="Zoom in" Style="{StaticResource RibbonButtonCaptionStyle}" />
-                                            </StackPanel>
-                                        </Button>
-
-                                        <Button x:Name="FitWidthButton"
-                                                Style="{StaticResource RibbonLargeButtonStyle}"
-                                                ToolTipService.ToolTip="Fit to width (Ctrl+0)"
-                                                AutomationProperties.Name="Fit to width"
-                                                Click="FitWidthButton_Click">
-                                            <StackPanel Spacing="4">
-                                                <!-- Page edges with a horizontal double arrow -->
-                                                <PathIcon HorizontalAlignment="Center"
-                                                          Data="M1,3 H2.5 V17 H1 Z M17.5,3 H19 V17 H17.5 Z M4,10 L8,6 V9 H12 V6 L16,10 L12,14 V11 H8 V14 Z" />
-                                                <TextBlock Text="Fit width" Style="{StaticResource RibbonButtonCaptionStyle}" />
-                                            </StackPanel>
-                                        </Button>
-
-                                        <Button x:Name="FitHeightButton"
-                                                Style="{StaticResource RibbonLargeButtonStyle}"
-                                                ToolTipService.ToolTip="Fit to height: show one whole page"
-                                                AutomationProperties.Name="Fit to height"
-                                                Click="FitHeightButton_Click">
-                                            <StackPanel Spacing="4">
-                                                <!-- Page edges with a vertical double arrow -->
-                                                <PathIcon HorizontalAlignment="Center"
-                                                          Data="M3,1 V2.5 H17 V1 Z M3,17.5 V19 H17 V17.5 Z M10,4 L6,8 H9 V12 H6 L10,16 L14,12 H11 V8 H14 Z" />
-                                                <TextBlock Text="Fit height" Style="{StaticResource RibbonButtonCaptionStyle}" />
-                                            </StackPanel>
-                                        </Button>
-                                    </StackPanel>
-
-                                    <TextBlock Grid.Row="1" Text="Zoom" Style="{StaticResource RibbonGroupLabelStyle}" />
-                                </Grid>
-                                <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
-                            </StackPanel>
-                        </Grid>
-                    </ScrollViewer>
-
-                    <!-- Ribbon display options (the "v" in the bottom-right corner, as in Word) -->
-                    <Button x:Name="RibbonDisplayOptionsButton"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Bottom"
-                            Margin="0,0,4,4"
-                            Padding="6,4"
-                            Background="{ThemeResource SubtleFillColorTransparentBrush}"
-                            BorderBrush="Transparent"
-                            ToolTipService.ToolTip="Ribbon display options"
-                            AutomationProperties.Name="Ribbon display options">
-                        <FontIcon Glyph="&#xE70D;" FontSize="12" />
+                <!-- Left area: File button and selector bar -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="12" Grid.Column="0">
+                    <!-- File button with dropdown -->
+                    <Button x:Name="FileButton" Content="File" HorizontalAlignment="Left">
                         <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                <RadioMenuFlyoutItem x:Name="AlwaysShowRibbonItem"
-                                                     Text="Always show the ribbon"
-                                                     GroupName="RibbonDisplayMode"
-                                                     IsChecked="True"
-                                                     Click="AlwaysShowRibbonItem_Click" />
-                                <RadioMenuFlyoutItem x:Name="ShowTabsOnlyItem"
-                                                     Text="Show tabs only"
-                                                     GroupName="RibbonDisplayMode"
-                                                     Click="ShowTabsOnlyItem_Click" />
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                <MenuFlyoutItem Text="Save" Click="FileSaveMenuItem_Click" />
+                                <MenuFlyoutItem Text="Close" Click="FileCloseMenuItem_Click" />
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
-                </Grid>
+
+                    <!-- Selector bar for ribbon tabs -->
+                    <controls:SelectorBar x:Name="RibbonSelectorBar" SelectionChanged="RibbonSelector_SelectionChanged" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <controls:SelectorBarItem x:Name="DrawItem" Text="Draw" />
+                        <controls:SelectorBarItem x:Name="InsertItem" Text="Insert" />
+                        <controls:SelectorBarItem x:Name="ViewItem" Text="View" />
+                    </controls:SelectorBar>
+                </StackPanel>
+
+                <!-- Middle area: project title, right of the ribbon tabs -->
+                <TextBlock x:Name="FullscreenTitle"
+                           Grid.Column="1"
+                           Margin="24,0,12,0"
+                           Style="{StaticResource SubtitleTextBlockStyle}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           TextWrapping="NoWrap"
+                           Text="Project" />
+
+                <!-- Right area: Present button -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Grid.Column="2">
+                    <Button x:Name="PresentButton" Content="Present" Click="PresentButton_Click" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Ribbon host. Docked in row 1 ("Always show the ribbon"), or moved to row 2 and drawn
+                 over the top of the document while open ("Show tabs only") -->
+            <Border x:Name="RibbonHost"
+                    Grid.Row="1"
+                    VerticalAlignment="Top"
+                    Canvas.ZIndex="1"
+                    Padding="12,0,12,0"
+                    Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
+                    BorderBrush="{ThemeResource SystemControlDisabledBaseLowBrush}"
+                    BorderThickness="0">
+                <!-- Word-style ribbon: a fixed-height command band made of labelled groups.
+                     The height stays the same across tabs so the document doesn't jump when switching. -->
+                <Border Height="{StaticResource RibbonHeight}"
+                        Background="{ThemeResource LayerFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource OverlayCornerRadius}">
+                    <Grid>
+                        <ScrollViewer HorizontalScrollMode="Auto"
+                                      HorizontalScrollBarVisibility="Hidden"
+                                      VerticalScrollMode="Disabled"
+                                      VerticalScrollBarVisibility="Disabled">
+                            <Grid>
+                                <!-- Draw tab -->
+                                <StackPanel x:Name="DrawRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Visible">
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="DRAW RIBBON PLACEHOLDER TEXT" Style="{StaticResource RibbonPlaceholderTextStyle}" />
+                                        <TextBlock Grid.Row="1" Text="Draw" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+                                </StackPanel>
+
+                                <!-- Insert tab -->
+                                <StackPanel x:Name="InsertRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Collapsed">
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="INSERT RIBBON PLACEHOLDER TEXT" Style="{StaticResource RibbonPlaceholderTextStyle}" />
+                                        <TextBlock Grid.Row="1" Text="Insert" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+                                </StackPanel>
+
+                                <!-- View tab -->
+                                <StackPanel x:Name="ViewRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Collapsed">
+                                    <!-- Zoom group -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <Grid RowSpacing="2">
+                                            <!-- The top row is as tall as the zoom box; the fit buttons take what's left -->
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+
+                                            <!-- Row 1: zoom in, zoom level, zoom out -->
+                                            <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
+                                                <Button x:Name="ZoomInButton"
+                                                        Style="{StaticResource RibbonIconButtonStyle}"
+                                                        ToolTipService.ToolTip="Zoom in (Ctrl+Plus)"
+                                                        AutomationProperties.Name="Zoom in"
+                                                        Click="ZoomInButton_Click">
+                                                    <FontIcon Glyph="&#xE8A3;" FontSize="16" />
+                                                </Button>
+
+                                                <TextBox x:Name="ZoomLevelBox"
+                                                         Style="{StaticResource TextBoxWithoutClearButtonStyle}"
+                                                         Text="100%"
+                                                         Width="72"
+                                                         Margin="4,0"
+                                                         VerticalAlignment="Center"
+                                                         TextAlignment="Center"
+                                                         InputScope="Number"
+                                                         ToolTipService.ToolTip="Zoom level (25% to 400%)"
+                                                         AutomationProperties.Name="Zoom level"
+                                                         KeyDown="ZoomLevelBox_KeyDown"
+                                                         LostFocus="ZoomLevelBox_LostFocus" />
+
+                                                <Button x:Name="ZoomOutButton"
+                                                        Style="{StaticResource RibbonIconButtonStyle}"
+                                                        ToolTipService.ToolTip="Zoom out (Ctrl+Minus)"
+                                                        AutomationProperties.Name="Zoom out"
+                                                        Click="ZoomOutButton_Click">
+                                                    <FontIcon Glyph="&#xE71F;" FontSize="16" />
+                                                </Button>
+                                            </StackPanel>
+
+                                            <!-- Row 2: fit to width, fit to height -->
+                                            <Grid Grid.Row="1" ColumnSpacing="2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Button x:Name="FitWidthButton"
+                                                        Style="{StaticResource RibbonSmallButtonStyle}"
+                                                        ToolTipService.ToolTip="Fit to width (Ctrl+0)"
+                                                        AutomationProperties.Name="Fit to width"
+                                                        Click="FitWidthButton_Click">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <!-- Page edges with a horizontal double arrow -->
+                                                        <PathIcon VerticalAlignment="Center"
+                                                                  Data="M1,2 H2.5 V14 H1 Z M13.5,2 H15 V14 H13.5 Z M3.5,8 L7,4.5 V7 H9 V4.5 L12.5,8 L9,11.5 V9 H7 V11.5 Z" />
+                                                        <TextBlock Text="Fit width" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="FitHeightButton"
+                                                        Grid.Column="1"
+                                                        Style="{StaticResource RibbonSmallButtonStyle}"
+                                                        ToolTipService.ToolTip="Fit to height: show one whole page"
+                                                        AutomationProperties.Name="Fit to height"
+                                                        Click="FitHeightButton_Click">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <!-- Page edges with a vertical double arrow -->
+                                                        <PathIcon VerticalAlignment="Center"
+                                                                  Data="M2,1 V2.5 H14 V1 Z M2,13.5 V15 H14 V13.5 Z M8,3.5 L4.5,7 H7 V9 H4.5 L8,12.5 L11.5,9 H9 V7 H11.5 Z" />
+                                                        <TextBlock Text="Fit height" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+                                        </Grid>
+
+                                        <TextBlock Grid.Row="1" Text="Zoom" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
+                                    <!-- Jump group: three small commands stacked vertically -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <Grid RowSpacing="1">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="*" />
+                                                <RowDefinition Height="*" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+
+                                            <Button x:Name="JumpToTopButton"
+                                                    Grid.Row="0"
+                                                    Style="{StaticResource RibbonSmallButtonStyle}"
+                                                    ToolTipService.ToolTip="Scroll to the start of the first piece"
+                                                    AutomationProperties.Name="Jump to top"
+                                                    Click="JumpToTopButton_Click">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <!-- Bar along the top with an arrow pointing up to it -->
+                                                    <PathIcon VerticalAlignment="Center"
+                                                              Data="M2,1 H14 V2.5 H2 Z M8,4 L3.5,8.5 H6.5 V15 H9.5 V8.5 H12.5 Z" />
+                                                    <TextBlock Text="Jump to top" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+
+                                            <controls:DropDownButton x:Name="JumpToPieceButton"
+                                                                     Grid.Row="1"
+                                                                     Style="{StaticResource RibbonSmallDropDownButtonStyle}"
+                                                                     ToolTipService.ToolTip="Scroll to the start of a piece"
+                                                                     AutomationProperties.Name="Jump to piece">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <FontIcon Glyph="&#xE8D6;" FontSize="16" VerticalAlignment="Center" />
+                                                    <TextBlock Text="Jump to piece" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <controls:DropDownButton.Flyout>
+                                                    <!-- Items are rebuilt each time it opens, from the pieces loaded so far -->
+                                                    <MenuFlyout x:Name="JumpToPieceFlyout"
+                                                                Placement="BottomEdgeAlignedLeft"
+                                                                Opening="JumpToPieceFlyout_Opening" />
+                                                </controls:DropDownButton.Flyout>
+                                            </controls:DropDownButton>
+
+                                            <Button x:Name="JumpToBottomButton"
+                                                    Grid.Row="2"
+                                                    Style="{StaticResource RibbonSmallButtonStyle}"
+                                                    ToolTipService.ToolTip="Scroll to the end of the last piece"
+                                                    AutomationProperties.Name="Jump to bottom"
+                                                    Click="JumpToBottomButton_Click">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <!-- Bar along the bottom with an arrow pointing down to it -->
+                                                    <PathIcon VerticalAlignment="Center"
+                                                              Data="M2,13.5 H14 V15 H2 Z M8,12 L3.5,7.5 H6.5 V1 H9.5 V7.5 H12.5 Z" />
+                                                    <TextBlock Text="Jump to bottom" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+
+                                        <TextBlock Grid.Row="1" Text="Jump" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+                                </StackPanel>
+                            </Grid>
+                        </ScrollViewer>
+
+                        <!-- Ribbon display options (the "v" in the bottom-right corner, as in Word) -->
+                        <Button x:Name="RibbonDisplayOptionsButton"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Bottom"
+                                Margin="0,0,4,4"
+                                Padding="6,4"
+                                Background="{ThemeResource SubtleFillColorTransparentBrush}"
+                                BorderBrush="Transparent"
+                                ToolTipService.ToolTip="Ribbon display options"
+                                AutomationProperties.Name="Ribbon display options">
+                            <FontIcon Glyph="&#xE70D;" FontSize="12" />
+                            <Button.Flyout>
+                                <!-- Toggle items for a checkmark rather than a radio dot. Clicking the checked one
+                                     would untick it, but SetRibbonDisplayMode re-sets both after every click. -->
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <ToggleMenuFlyoutItem x:Name="AlwaysShowRibbonItem"
+                                                          Text="Always show the ribbon"
+                                                          IsChecked="True"
+                                                          Click="AlwaysShowRibbonItem_Click" />
+                                    <ToggleMenuFlyoutItem x:Name="ShowTabsOnlyItem"
+                                                          Text="Show tabs only"
+                                                          Click="ShowTabsOnlyItem_Click" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+                </Border>
             </Border>
-        </Border>
 
-        <!-- Project content area: scrollable, zoomable concatenated PDF pages, directly below the ribbon.
-             Built-in ScrollViewer zoom gives pinch-to-zoom, Ctrl+mouse wheel and touchpad gestures for free. -->
-        <ScrollViewer x:Name="PdfScrollViewer"
-                      Grid.Row="2"
-                      ZoomMode="Enabled"
-                      MinZoomFactor="0.25"
-                      MaxZoomFactor="4"
-                      HorizontalScrollMode="Auto"
-                      HorizontalScrollBarVisibility="Auto"
-                      VerticalScrollMode="Auto"
-                      VerticalScrollBarVisibility="Auto"
-                      IsTabStop="True"
-                      ViewChanged="PdfScrollViewer_ViewChanged"
-                      SizeChanged="PdfScrollViewer_SizeChanged">
-            <StackPanel x:Name="PdfPagesPanel"
-                        Orientation="Vertical"
-                        HorizontalAlignment="Center"
-                        Padding="24,0,24,24"
-                        Spacing="12" />
-        </ScrollViewer>
+            <!-- Project content area: scrollable, zoomable concatenated PDF pages, directly below the ribbon.
+                 Built-in ScrollViewer zoom gives pinch-to-zoom, Ctrl+mouse wheel and touchpad gestures for free. -->
+            <ScrollViewer x:Name="PdfScrollViewer"
+                          Grid.Row="2"
+                          ZoomMode="Enabled"
+                          MinZoomFactor="0.25"
+                          MaxZoomFactor="4"
+                          HorizontalScrollMode="Auto"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollMode="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          IsTabStop="True"
+                          ViewChanged="PdfScrollViewer_ViewChanged"
+                          SizeChanged="PdfScrollViewer_SizeChanged">
+                <StackPanel x:Name="PdfPagesPanel"
+                            Orientation="Vertical"
+                            HorizontalAlignment="Center"
+                            Padding="24,0,24,24"
+                            Spacing="12" />
+            </ScrollViewer>
 
-        <ProgressRing x:Name="LoadingRing"
-                      Grid.Row="2"
-                      IsActive="False"
-                      Visibility="Collapsed"
-                      HorizontalAlignment="Center"
-                      VerticalAlignment="Center" />
+            <ProgressRing x:Name="LoadingRing"
+                          Grid.Row="2"
+                          IsActive="False"
+                          Visibility="Collapsed"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- Present view: fills the window, title bar area included (MainWindow extends the content
+             into it while presenting) -->
+        <local:PresentView x:Name="PresentViewControl" Visibility="Collapsed" />
     </Grid>
 </Page>

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full-window view for performing from: one page at a time, turned in half-page steps.
+     Takes keyboard focus while shown, without drawing a focus rectangle around the whole screen;
+     Tab stays inside it. The page-turn keys are keyboard accelerators (see code-behind), so they
+     work wherever focus is; their key names are kept out of tooltips. -->
+<UserControl
+    x:Class="Sheet_Music_App.PresentView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="True"
+    UseSystemFocusVisuals="False"
+    TabFocusNavigation="Cycle"
+    KeyboardAcceleratorPlacementMode="Hidden">
+
+    <!-- No background: the window's Mica shows around the page, in the light or dark theme.
+         (The host hides everything else in the window while presenting.) -->
+    <Grid>
+        <!-- Tap or click the left third to turn back, the right two thirds to turn forward.
+             Double taps are off so that two quick taps turn two half pages, not one. -->
+        <Grid x:Name="PageSurface"
+              Background="Transparent"
+              IsDoubleTapEnabled="False"
+              IsRightTapEnabled="False"
+              IsHoldingEnabled="False"
+              Tapped="PageSurface_Tapped">
+            <!-- Page n. During a half turn only its bottom half shows. -->
+            <Image x:Name="LowerPageImage"
+                   Stretch="Uniform"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   SizeChanged="PageImage_SizeChanged" />
+
+            <!-- During a half turn: the top half of page n + 1, above the bottom half of page n -->
+            <Image x:Name="UpperPageImage"
+                   Stretch="Uniform"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   Visibility="Collapsed"
+                   SizeChanged="PageImage_SizeChanged" />
+
+            <!-- Marks where the two pages meet during a half turn. Both images are centred,
+                 so their halfway lines are the centre of this grid. -->
+            <Rectangle x:Name="HalfTurnDivider"
+                       Height="2"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Fill="#FF8A8A8A"
+                       IsHitTestVisible="False"
+                       Visibility="Collapsed" />
+        </Grid>
+
+        <!-- Top left, level with the window's caption buttons on the top right and coloured to match
+             them (colours are set in code from GetChromeColors, which MainWindow also uses).
+             Not inside PageSurface, so clicking it doesn't also turn a page. -->
+        <Button x:Name="BackButton"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                Height="32"
+                Padding="12,0"
+                CornerRadius="0"
+                BorderThickness="0"
+                ToolTipService.ToolTip="Exit present view (Esc)"
+                AutomationProperties.Name="Back"
+                Click="BackButton_Click">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE72B;" FontSize="14" />
+                <TextBlock Text="Back" VerticalAlignment="Center" />
+            </StackPanel>
+        </Button>
+    </Grid>
+</UserControl>
