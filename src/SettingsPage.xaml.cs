@@ -139,14 +139,15 @@ namespace Sheet_Music_App
             var combo = sender as ComboBox;
             if (combo == null) return;
 
-            // PaneDisplayMode can be Left, Top, LeftMinimal, LeftCompact etc. We'll map "Left" and "Top".
+            // "Left" is Auto rather than Left: a side pane that collapses to icons, then to a hamburger
+            // menu, as the window narrows. (Left would stay fully open at any width.)
             if (combo.SelectedItem is ComboBoxItem item && (item.Content as string) == "Top")
             {
                 MainWindow.Current.SetNavStyle(NavigationViewPaneDisplayMode.Top);
             }
             else
             {
-                MainWindow.Current.SetNavStyle(NavigationViewPaneDisplayMode.Left);
+                MainWindow.Current.SetNavStyle(NavigationViewPaneDisplayMode.Auto);
             }
         }
 

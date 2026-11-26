@@ -308,22 +308,15 @@
 
     <Grid xmlns:controls="using:Microsoft.UI.Xaml.Controls">
         <!-- The editor: tabs, ribbon and document. Collapsed while presenting, so nothing in it can
-             show through or keep keyboard focus, and the window's Mica shows behind the present view. -->
-        <Grid x:Name="EditorView" Background="{ThemeResource SystemControlBackgroundChromeMediumLowBrush}">
+             show through or keep keyboard focus, and the window's Mica shows behind the present view.
+             No background anywhere in it: the tabs, ribbon and document all sit on the window's Mica
+             (MainWindow hides the navigation while a project is open). Only the pages are drawn. -->
+        <Grid x:Name="EditorView">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-
-            <!-- Header background behind the tab bar and the docked ribbon, with a divider below.
-                 When the ribbon is in "Show tabs only" mode, row 1 is empty so this only covers the tab bar. -->
-            <Border x:Name="HeaderBackground"
-                    Grid.Row="0"
-                    Grid.RowSpan="2"
-                    Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
-                    BorderBrush="{ThemeResource SystemControlDisabledBaseLowBrush}"
-                    BorderThickness="0,0,0,1" />
 
             <!-- Tab bar -->
             <Grid Grid.Row="0" Padding="12">
@@ -370,15 +363,15 @@
             </Grid>
 
             <!-- Ribbon host. Docked in row 1 ("Always show the ribbon"), or moved to row 2 and drawn
-                 over the top of the document while open ("Show tabs only") -->
+                 over the top of the document while open ("Show tabs only"). No background, so the
+                 window's Mica shows around the ribbon; while it floats, the document is clipped out
+                 from under it (UpdateDocumentClip) so Mica shows there too. -->
             <Border x:Name="RibbonHost"
                     Grid.Row="1"
                     VerticalAlignment="Top"
                     Canvas.ZIndex="1"
                     Padding="12,0,12,0"
-                    Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
-                    BorderBrush="{ThemeResource SystemControlDisabledBaseLowBrush}"
-                    BorderThickness="0">
+                    SizeChanged="RibbonHost_SizeChanged">
                 <!-- Word-style ribbon: a fixed-height command band made of labelled groups.
                      The height stays the same across tabs so the document doesn't jump when switching. -->
                 <Border Height="{StaticResource RibbonHeight}"
@@ -604,8 +597,11 @@
 
             <!-- Project content area: scrollable, zoomable concatenated PDF pages, directly below the ribbon.
                  Built-in ScrollViewer zoom gives pinch-to-zoom, Ctrl+mouse wheel and touchpad gestures for free. -->
+            <!-- Transparent rather than no background: the window's Mica shows around the pages, and the
+                 empty space between and beside them still takes mouse wheel, touch and pinch input. -->
             <ScrollViewer x:Name="PdfScrollViewer"
                           Grid.Row="2"
+                          Background="Transparent"
                           ZoomMode="Enabled"
                           MinZoomFactor="0.25"
                           MaxZoomFactor="4"

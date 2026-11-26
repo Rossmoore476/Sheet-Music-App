@@ -30,10 +30,28 @@
             </local:MenuItemTemplateSelector>
         </Grid.Resources>
 
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- The title bar, drawn by the app (the window's content extends up into the title bar area),
+             so the window's Mica shows through it and it follows the app's light/dark theme. Windows
+             draws the window buttons over its right end. Hidden while presenting. -->
+        <TitleBar x:Name="AppTitleBar" Title="Sheet Music App">
+            <TitleBar.IconSource>
+                <ImageIconSource ImageSource="ms-appx:///Assets/Square44x44Logo.targetsize-24_altform-unplated.png" />
+            </TitleBar.IconSource>
+        </TitleBar>
+
+        <!-- Auto: a full side pane when the window is wide, icons only when it's medium, and a
+             hamburger menu when it's narrow. (Settings switches between this and Top.)
+             Collapsed while a project is open. -->
         <NavigationView x:Name="nvSample"
+                Grid.Row="1"
                 IsSettingsVisible="True"
                 ItemInvoked="NvSample_ItemInvoked"
-                PaneDisplayMode="Left">
+                PaneDisplayMode="Auto">
             <!-- Home tab -->
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="HomeNavItem" Content="Home" Tag="Home" Icon="Home" />
@@ -51,12 +69,10 @@
             </NavigationView.Content>
         </NavigationView>
 
-        <!-- Fullscreen overlay for project "Open" view. Hidden by default. Sits above the NavigationView. -->
-        <Grid x:Name="FullscreenOverlay" Visibility="Collapsed">
-            <!-- Covers the NavigationView behind an open project. A separate element (not the grid's
-                 Background) so present mode can hide it and let the window's Mica show, without losing
-                 the theme-aware brush. -->
-            <Border x:Name="FullscreenOverlayBackground" Background="{ThemeResource SystemControlBackgroundChromeMediumLowBrush}" />
+        <!-- Fullscreen overlay for project "Open" view. Hidden by default. In place of the NavigationView,
+             which is collapsed while it shows, so there's nothing behind the project but the window's
+             Mica (the project page shows Mica behind its tabs, ribbon and pages). -->
+        <Grid x:Name="FullscreenOverlay" Grid.Row="1" Visibility="Collapsed">
             <Frame x:Name="FullscreenFrame" />
         </Grid>
     </Grid>

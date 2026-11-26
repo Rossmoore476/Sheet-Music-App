@@ -113,7 +113,6 @@ namespace Sheet_Music_App
             {
                 // Docked in its own row: the document starts below it.
                 Grid.SetRow(RibbonHost, 1);
-                RibbonHost.BorderThickness = new Thickness(0);
                 RibbonHost.Visibility = Visibility.Visible;
 
                 // A docked ribbon always shows a tab: bring back the last one used.
@@ -123,13 +122,12 @@ namespace Sheet_Music_App
             {
                 // Floats over the top of the document while open, so opening it doesn't move the music.
                 Grid.SetRow(RibbonHost, 2);
-                RibbonHost.BorderThickness = new Thickness(0, 0, 0, 1);
                 RibbonHost.Visibility = Visibility.Collapsed;
 
                 // Closed ribbon: no tab is selected, so no tab shows the selection indicator.
                 RibbonSelectorBar.SelectedItem = null;
             }
-            UpdateHeaderDivider();
+            UpdateDocumentClip();
 
             if (save)
             {
@@ -161,7 +159,7 @@ namespace Sheet_Music_App
             if (_ribbonDisplayMode == RibbonDisplayMode.TabsOnly)
             {
                 RibbonHost.Visibility = Visibility.Visible;
-                UpdateHeaderDivider();
+                UpdateDocumentClip();
             }
         }
 
@@ -171,18 +169,33 @@ namespace Sheet_Music_App
             {
                 RibbonHost.Visibility = Visibility.Collapsed;
                 RibbonSelectorBar.SelectedItem = null;
-                UpdateHeaderDivider();
+                UpdateDocumentClip();
             }
         }
 
         /// <summary>
-        /// While the floating ribbon is open, drop the divider under the tabs so the tabs and ribbon
-        /// read as one surface; the floating ribbon draws its own divider along its bottom edge.
+        /// While the ribbon floats over the document, stop drawing the document under it, so the
+        /// window's Mica shows behind the ribbon just as it does behind the tabs. The music doesn't
+        /// move; the strip under the ribbon is simply hidden, as it would be under an opaque panel.
         /// </summary>
-        private void UpdateHeaderDivider()
+        private void UpdateDocumentClip()
         {
-            HeaderBackground.BorderThickness = IsRibbonOverlayOpen ? new Thickness(0) : new Thickness(0, 0, 0, 1);
+            if (!IsRibbonOverlayOpen)
+            {
+                PdfScrollViewer.Clip = null;
+                return;
+            }
+
+            // Both start at the top of row 2. The ribbon's height is fixed, so it is already known
+            // here unless this is the first time it opens; RibbonHost_SizeChanged covers that case.
+            var top = Math.Min(RibbonHost.ActualHeight, PdfScrollViewer.ActualHeight);
+            PdfScrollViewer.Clip = new RectangleGeometry
+            {
+                Rect = new Windows.Foundation.Rect(0, top, PdfScrollViewer.ActualWidth, PdfScrollViewer.ActualHeight - top),
+            };
         }
+
+        private void RibbonHost_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateDocumentClip();
 
 
         private void Page_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -413,6 +426,8 @@ namespace Sheet_Music_App
 
         private void PdfScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
         {
+            UpdateDocumentClip();
+
             // Keep the chosen fit as the window resizes, until the user picks their own zoom.
             if (_fitMode != FitMode.None)
             {

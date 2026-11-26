@@ -42,6 +42,15 @@ namespace Sheet_Music_App
             InitializeComponent();
             Current = this;
 
+            // Draw our own title bar (AppTitleBar), so it shows the window's Mica and follows the app theme.
+            ExtendsContentIntoTitleBar = true;
+            SetTitleBar(AppTitleBar);
+            UpdateCaptionButtons();
+            if (Content is FrameworkElement root)
+            {
+                root.ActualThemeChanged += (_, _) => UpdateCaptionButtons();
+            }
+
             // Populate project nav items dynamically from storage
             _ = PopulateProjectNavItemsAsync();
 
@@ -60,8 +69,9 @@ namespace Sheet_Music_App
             // remember last selected item
             _lastSelectedItem = nvSample.SelectedItem;
             _currentProjectId = projectId;
-            // disable navigation behind overlay
-            nvSample.IsEnabled = false;
+            // Hide the navigation behind the overlay, rather than covering it, so the project page's
+            // header shows the window's Mica.
+            nvSample.Visibility = Visibility.Collapsed;
             // make overlay visible and navigate the fullscreen frame
             FullscreenOverlay.Visibility = Visibility.Visible;
             FullscreenFrame.Navigate(typeof(ProjectFullscreenPage), projectId);
@@ -70,10 +80,10 @@ namespace Sheet_Music_App
         // Close fullscreen overlay and restore navigation
         public void CloseProjectFullscreen()
         {
-            // hide overlay and re-enable navigation
+            // hide overlay and bring the navigation back
             FullscreenOverlay.Visibility = Visibility.Collapsed;
             FullscreenFrame.Content = null;
-            nvSample.IsEnabled = true;
+            nvSample.Visibility = Visibility.Visible;
 
             // restore selection to currently viewed project if set, otherwise restore last selected
             if (!string.IsNullOrEmpty(_currentProjectId))
@@ -94,30 +104,74 @@ namespace Sheet_Music_App
             }
         }
 
-        #region Present mode
+        #region Title bar and present mode
+
+        // Whether the present view has the window (no title bar, solid window buttons).
+        private bool _presenting;
 
         // Whether EnterPresentMode maximized the window, so ExitPresentMode knows to restore it.
         private bool _maximizedForPresent;
 
+        /// <summary>Sets the window title (taskbar, Alt+Tab) and the text in our title bar together.</summary>
+        private void SetWindowTitle(string title)
+        {
+            Title = title;
+            AppTitleBar.Title = title;
+        }
+
         /// <summary>
-        /// Gives the whole window to the present view: the content extends up into the title bar, so the
-        /// page fills the window with only the caption buttons drawn over it, and the window is maximized.
-        /// Everything else in the window is hidden so its Mica backdrop shows around the page.
+        /// Themes the window buttons (minimize, maximize, close), which Windows draws over our title bar,
+        /// to match the app's light/dark theme rather than the system's. Normally they have no background,
+        /// so the Mica title bar shows through; while presenting they're solid, matching the present view's
+        /// Back button. (The close button always turns red on hover; Windows does that.)
+        /// </summary>
+        private void UpdateCaptionButtons()
+        {
+            var theme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Light;
+            var titleBar = AppWindow.TitleBar;
+
+            // Windows' own light or dark button colours (glyphs, hover, pressed, inactive).
+            titleBar.PreferredTheme = theme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
+
+            if (_presenting)
+            {
+                var colors = PresentView.GetChromeColors(theme);
+                titleBar.ButtonBackgroundColor = colors.Background;
+                titleBar.ButtonForegroundColor = colors.Foreground;
+                titleBar.ButtonHoverBackgroundColor = colors.BackgroundPointerOver;
+                titleBar.ButtonHoverForegroundColor = colors.Foreground;
+                titleBar.ButtonPressedBackgroundColor = colors.BackgroundPressed;
+                titleBar.ButtonPressedForegroundColor = colors.ForegroundPressed;
+                titleBar.ButtonInactiveBackgroundColor = colors.Background;
+                titleBar.ButtonInactiveForegroundColor = colors.ForegroundInactive;
+            }
+            else
+            {
+                // null leaves a colour to PreferredTheme.
+                titleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+                titleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+                titleBar.ButtonForegroundColor = null;
+                titleBar.ButtonHoverBackgroundColor = null;
+                titleBar.ButtonHoverForegroundColor = null;
+                titleBar.ButtonPressedBackgroundColor = null;
+                titleBar.ButtonPressedForegroundColor = null;
+                titleBar.ButtonInactiveForegroundColor = null;
+            }
+        }
+
+        /// <summary>
+        /// Gives the whole window to the present view: the title bar goes, so the page fills the window
+        /// with only the window buttons drawn over it, and the window is maximized. (The navigation is
+        /// already hidden while a project is open, so the window's Mica shows around the page.)
         /// </summary>
         public void EnterPresentMode()
         {
-            ExtendsContentIntoTitleBar = true;
+            _presenting = true;
+            AppTitleBar.Visibility = Visibility.Collapsed;
+            SetTitleBar(null);
             ClearTitleBarDragRegion();
             SizeChanged += PresentMode_SizeChanged;
-
-            nvSample.Visibility = Visibility.Collapsed;
-            FullscreenOverlayBackground.Visibility = Visibility.Collapsed;
-
-            UpdatePresentCaptionButtonColors();
-            if (Content is FrameworkElement root)
-            {
-                root.ActualThemeChanged += PresentMode_ActualThemeChanged;
-            }
+            UpdateCaptionButtons();
 
             if (AppWindow.Presenter is OverlappedPresenter presenter && presenter.State != OverlappedPresenterState.Maximized)
             {
@@ -129,26 +183,11 @@ namespace Sheet_Music_App
         /// <summary>Puts the title bar back, and the window's size if EnterPresentMode maximized it.</summary>
         public void ExitPresentMode()
         {
+            _presenting = false;
             SizeChanged -= PresentMode_SizeChanged;
-            if (Content is FrameworkElement root)
-            {
-                root.ActualThemeChanged -= PresentMode_ActualThemeChanged;
-            }
-            ExtendsContentIntoTitleBar = false;
-
-            nvSample.Visibility = Visibility.Visible;
-            FullscreenOverlayBackground.Visibility = Visibility.Visible;
-
-            // null means the default colours.
-            var titleBar = AppWindow.TitleBar;
-            titleBar.ButtonBackgroundColor = null;
-            titleBar.ButtonForegroundColor = null;
-            titleBar.ButtonHoverBackgroundColor = null;
-            titleBar.ButtonHoverForegroundColor = null;
-            titleBar.ButtonPressedBackgroundColor = null;
-            titleBar.ButtonPressedForegroundColor = null;
-            titleBar.ButtonInactiveBackgroundColor = null;
-            titleBar.ButtonInactiveForegroundColor = null;
+            AppTitleBar.Visibility = Visibility.Visible;
+            SetTitleBar(AppTitleBar);
+            UpdateCaptionButtons();
 
             // Leave it alone if the user un-maximized it themselves while presenting.
             if (_maximizedForPresent && AppWindow.Presenter is OverlappedPresenter presenter && presenter.State == OverlappedPresenterState.Maximized)
@@ -159,36 +198,14 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
-        /// With the content extended into the title bar, WinUI makes the top 32px strip a window drag area,
-        /// which would swallow clicks on the Back button and taps on the top of the page. Present mode has
-        /// no drag area, so clear it. WinUI puts it back after every resize, hence PresentMode_SizeChanged.
+        /// With no title bar element set, WinUI makes the top 32px strip a window drag area, which would
+        /// swallow clicks on the present view's Back button and taps on the top of the page. Present mode
+        /// has no drag area, so clear it. WinUI puts it back after every resize, hence PresentMode_SizeChanged.
         /// </summary>
         private void ClearTitleBarDragRegion() =>
             InputNonClientPointerSource.GetForWindowId(AppWindow.Id).ClearRegionRects(NonClientRegionKind.Caption);
 
         private void PresentMode_SizeChanged(object sender, WindowSizeChangedEventArgs args) => ClearTitleBarDragRegion();
-
-        /// <summary>
-        /// Solid caption buttons in the present view's colours for the current theme, matching its Back
-        /// button. (The close button still turns red on hover; Windows always does that.)
-        /// </summary>
-        private void UpdatePresentCaptionButtonColors()
-        {
-            var theme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Light;
-            var colors = PresentView.GetChromeColors(theme);
-
-            var titleBar = AppWindow.TitleBar;
-            titleBar.ButtonBackgroundColor = colors.Background;
-            titleBar.ButtonForegroundColor = colors.Foreground;
-            titleBar.ButtonHoverBackgroundColor = colors.BackgroundPointerOver;
-            titleBar.ButtonHoverForegroundColor = colors.Foreground;
-            titleBar.ButtonPressedBackgroundColor = colors.BackgroundPressed;
-            titleBar.ButtonPressedForegroundColor = colors.ForegroundPressed;
-            titleBar.ButtonInactiveBackgroundColor = colors.Background;
-            titleBar.ButtonInactiveForegroundColor = colors.ForegroundInactive;
-        }
-
-        private void PresentMode_ActualThemeChanged(FrameworkElement sender, object args) => UpdatePresentCaptionButtonColors();
 
         #endregion
 
@@ -217,7 +234,7 @@ namespace Sheet_Music_App
                 {
                     nvSample.SelectedItem = NewProjectNavItem;
                     ContentFrame.Navigate(typeof(NewProjectPage));
-                    this.Title = "New Project - Sheet Music App";
+                    SetWindowTitle("New Project - Sheet Music App");
                 }
                 return;
             }
@@ -247,13 +264,14 @@ namespace Sheet_Music_App
 
             foreach (var s in summaries)
             {
+                // No tooltip of our own: when the pane is collapsed to icons, NavigationView shows the
+                // project name as the tooltip itself (it only does that for items without one).
                 var navItem = new NavigationViewItem
                 {
                     Content = s.Name,
                     Icon = new SymbolIcon(Symbol.Library),
                     Tag = s.Id.ToString()
                 };
-                ToolTipService.SetToolTip(navItem, s.Location);
                 nvSample.MenuItems.Insert(insertIndex++, navItem);
             }
 
@@ -278,7 +296,7 @@ namespace Sheet_Music_App
                 // Choose Home as initial page
                 nvSample.SelectedItem = HomeNavItem;
                 ContentFrame.Navigate(typeof(HomePage));
-                this.Title = "Home - Sheet Music App";
+                SetWindowTitle("Home - Sheet Music App");
             }
         }
 
@@ -306,7 +324,7 @@ namespace Sheet_Music_App
             {
                 // navigate to SettingsPage when the Settings item is invoked
                 ContentFrame.Navigate(typeof(SettingsPage));
-                this.Title = "Settings - Sheet Music App";
+                SetWindowTitle("Settings - Sheet Music App");
                 return;
             }
 
@@ -326,7 +344,7 @@ namespace Sheet_Music_App
                 if (tag == "Home")
                 {
                     ContentFrame.Navigate(typeof(HomePage));
-                    this.Title = "Home - Sheet Music App";
+                    SetWindowTitle("Home - Sheet Music App");
                     return;
                 }
 
@@ -338,7 +356,7 @@ namespace Sheet_Music_App
                         return;
                     }
                     ContentFrame.Navigate(typeof(NewProjectPage));
-                    this.Title = "New Project - Sheet Music App";
+                    SetWindowTitle("New Project - Sheet Music App");
                     return;
                 }
 
@@ -353,13 +371,13 @@ namespace Sheet_Music_App
 
                     ContentFrame.Navigate(typeof(ProjectDetailsPage), tag);
                     // Optionally set the title to the project's name if we can resolve it later; use Id for now
-                    this.Title = "Project - Sheet Music App";
+                    SetWindowTitle("Project - Sheet Music App");
                     return;
                 }
 
                 // fallback: navigate to Home
                 ContentFrame.Navigate(typeof(HomePage));
-                this.Title = "Home - Sheet Music App";
+                SetWindowTitle("Home - Sheet Music App");
             }
 
             // no navigation for TreeView items (they are shown inside the Categories nav item)
@@ -405,7 +423,7 @@ namespace Sheet_Music_App
                             nvSample.SelectedItem = nvi;
                             _lastSelectedItem = nvSample.SelectedItem;
                             _currentProjectId = idStr;
-                            this.Title = (nvi.Content?.ToString() ?? "Project") + " - Sheet Music App";
+                            SetWindowTitle((nvi.Content?.ToString() ?? "Project") + " - Sheet Music App");
                         return;
                         }
                     }
