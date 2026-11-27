@@ -5,90 +5,476 @@
     xmlns:local="using:Sheet_Music_App">
 
     <Page.Resources>
-        <local:BooleanToVisibilityConverter x:Key="BoolToVis" />
-        <local:BoolToSymbolConverter x:Key="BoolToSymbol" />
+        <ResourceDictionary>
+            <!-- DescriptionForegroundBrush, the description's text colour: TextFillColorSecondaryBrush made opaque
+                 (as it looks over the page background). A TextBox ignores a text colour's transparency in dark theme
+                 and drew the secondary colour (#C5FFFFFF) as full white, though the dates line under it, a TextBlock,
+                 is the right grey.
+                 InlineEditHoverBrush, the faint fill behind the name and description on hover: in dark theme the
+                 usual hover fill (SubtleFillColorSecondaryBrush). Light theme's (#09000000) is hard to see on the
+                 near-white page, so it's darker, about as noticeable as dark theme's. The Reorder pieces dialog's
+                 rows use it too (see ReorderPiecesButton_Click).
+                 AddPieceCard*Brush, the "Add new piece" card. Light theme: the piece cards' white fill and stroke.
+                 Dark theme's card stroke is a dark line, which barely shows on the dark page without the piece
+                 cards' lighter fill inside it, so dark uses a light line and a fill fainter than theirs. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="DescriptionForegroundBrush" Color="#CCCCCC" />
+                    <SolidColorBrush x:Key="InlineEditHoverBrush" Color="#0FFFFFFF" />
+                    <!-- CardBackgroundFillColorSecondary and ControlStrokeColorDefault -->
+                    <SolidColorBrush x:Key="AddPieceCardBackgroundBrush" Color="#08FFFFFF" />
+                    <SolidColorBrush x:Key="AddPieceCardBorderBrush" Color="#12FFFFFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="DescriptionForegroundBrush" Color="#5C5C5C" />
+                    <SolidColorBrush x:Key="InlineEditHoverBrush" Color="#12000000" />
+                    <!-- CardBackgroundFillColorDefault and CardStrokeColorDefault -->
+                    <SolidColorBrush x:Key="AddPieceCardBackgroundBrush" Color="#B3FFFFFF" />
+                    <SolidColorBrush x:Key="AddPieceCardBorderBrush" Color="#0F000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="DescriptionForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="InlineEditHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+                    <SolidColorBrush x:Key="AddPieceCardBackgroundBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="AddPieceCardBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- The first-page preview on each piece card (and the "+" box on the add card): wide, and taller than
+                 the card, standing out above its top edge. On a narrow window it narrows (see the cards' columns). -->
+            <x:Double x:Key="PieceThumbnailHeight">132</x:Double>
+            <x:Double x:Key="PieceCardMinHeight">118</x:Double>
+
+            <!-- The project's name and description: one text box that looks like plain text (a faint fill on hover)
+                 until it's being edited, when the page puts it in the "Editing" state and its box appears. Being the
+                 same control both ways, the text can't shift when editing starts. A trimmed copy of the WinUI 1.8
+                 TextBox template (generic.xaml): no header, description or clear button, and its own focus visuals
+                 replaced by the Editing state. The negative margin lines the text up with the rest of the page. -->
+            <Style x:Key="InlineEditTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+                <Setter Property="Margin" Value="-11,0,0,0" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="IsReadOnly" Value="True" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Grid>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentElement.Foreground" Value="{ThemeResource TextControlForegroundDisabled}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="PointerOver" />
+                                        <VisualState x:Name="Focused" />
+                                    </VisualStateGroup>
+
+                                    <!-- These two groups aren't TextBox's own states: ProjectDetailsPage switches them.
+                                         The hover fill isn't in PointerOver above because a focused text box never
+                                         enters it, and these stay focused after an edit ends. -->
+                                    <VisualStateGroup x:Name="HoverStates">
+                                        <VisualState x:Name="NotHovered" />
+                                        <VisualState x:Name="Hovered">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverElement.Opacity" Value="1" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+
+                                    <VisualStateGroup x:Name="EditStates">
+                                        <VisualState x:Name="Viewing" />
+                                        <VisualState x:Name="Editing">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverElement.Visibility" Value="Collapsed" />
+                                                <Setter Target="BorderElement.Background" Value="{ThemeResource TextControlBackgroundFocused}" />
+                                                <Setter Target="BorderElement.BorderBrush" Value="{ThemeResource TextControlBorderBrushFocused}" />
+                                                <Setter Target="BorderElement.BorderThickness" Value="{ThemeResource TextControlBorderThemeThicknessFocused}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+
+                                <Border x:Name="HoverElement" Opacity="0"
+                                        Background="{ThemeResource InlineEditHoverBrush}"
+                                        CornerRadius="{TemplateBinding CornerRadius}" />
+                                <!-- The border's thickness changes when editing (thicker underline), but the text is
+                                     placed by ContentElement's fixed margin, so it doesn't move. -->
+                                <Border x:Name="BorderElement"
+                                        Background="Transparent"
+                                        BorderBrush="Transparent"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="{TemplateBinding CornerRadius}"
+                                        Control.IsTemplateFocusTarget="True" />
+                                <ScrollViewer x:Name="ContentElement"
+                                              HorizontalScrollMode="{TemplateBinding ScrollViewer.HorizontalScrollMode}"
+                                              HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                              VerticalScrollMode="{TemplateBinding ScrollViewer.VerticalScrollMode}"
+                                              VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
+                                              IsHorizontalRailEnabled="{TemplateBinding ScrollViewer.IsHorizontalRailEnabled}"
+                                              IsVerticalRailEnabled="{TemplateBinding ScrollViewer.IsVerticalRailEnabled}"
+                                              IsDeferredScrollingEnabled="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}"
+                                              Margin="{TemplateBinding BorderThickness}"
+                                              Padding="{TemplateBinding Padding}"
+                                              Foreground="{TemplateBinding Foreground}"
+                                              IsTabStop="False"
+                                              AutomationProperties.AccessibilityView="Raw"
+                                              ZoomMode="Disabled" />
+                                <TextBlock x:Name="PlaceholderTextContentPresenter"
+                                           Foreground="{Binding PlaceholderForeground, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={ThemeResource TextControlPlaceholderForeground}}"
+                                           Margin="{TemplateBinding BorderThickness}"
+                                           Padding="{TemplateBinding Padding}"
+                                           Text="{TemplateBinding PlaceholderText}"
+                                           TextAlignment="{TemplateBinding TextAlignment}"
+                                           TextWrapping="{TemplateBinding TextWrapping}"
+                                           IsHitTestVisible="False" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- The "Add new piece" card: shaped like a piece card (its colours are AddPieceCard*Brush above). Its
+                 text and "+" box are laid over it (not hit-testable, so clicks reach it), like a piece card's
+                 preview. -->
+            <Style x:Key="AddPieceCardButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource AddPieceCardBackgroundBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource AddPieceCardBorderBrush}" />
+                <Setter Property="CornerRadius" Value="{StaticResource OverlayCornerRadius}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+            </Style>
+
+            <!-- The preview box, opaque because it overlaps the card's top edge. -->
+            <Style x:Key="PiecePreviewBoxStyle" TargetType="Grid">
+                <Setter Property="Height" Value="{StaticResource PieceThumbnailHeight}" />
+                <Setter Property="VerticalAlignment" Value="Top" />
+                <Setter Property="Margin" Value="16,0,16,0" />
+                <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+                <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+            </Style>
+
+            <!-- The Trim PDF dialog's content (TrimPdfMenuItem_Click): the pages to show, and under them how many that
+                 is, or what's wrong with them. In XAML, not code, so its colours follow the dialog's theme. -->
+            <DataTemplate x:Key="TrimPdfTemplate" x:DataType="local:TrimPdfViewModel">
+                <StackPanel Spacing="8" Width="360">
+                    <TextBlock Text="{x:Bind Intro}" TextWrapping="Wrap" />
+                    <TextBox Header="Pages to show" PlaceholderText="For example, 1-4, 7"
+                             Text="{x:Bind Pages, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Text="{x:Bind Summary, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                               Visibility="{x:Bind IsValid, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind Error, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap"
+                               Visibility="{x:Bind HasError, Mode=OneWay}" />
+                </StackPanel>
+            </DataTemplate>
+
+            <!-- A row in the Reorder pieces dialog, with a ≡ drag handle. -->
+            <DataTemplate x:Key="ReorderPieceTemplate" x:DataType="local:PieceCardViewModel">
+                <Grid ColumnSpacing="12" Padding="0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE700;" FontSize="16" VerticalAlignment="Center"
+                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind DisplayTitle}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        <TextBlock Text="{x:Bind Composer}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                   Visibility="{x:Bind HasComposer}" />
+                    </StackPanel>
+                </Grid>
+            </DataTemplate>
+        </ResourceDictionary>
     </Page.Resources>
 
-    <Grid Padding="24">
-        <StackPanel Spacing="12">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
-                <TextBlock x:Name="TitleText" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <TextBox x:Name="TitleEditBox" Visibility="Collapsed" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" Width="400" />
-                <Button x:Name="TitleEditButton" ToolTipService.ToolTip="Edit title">
-                    <SymbolIcon x:Name="TitleEditIcon" Symbol="Edit" />
-                </Button>
-            </StackPanel>
+    <ScrollViewer x:Name="PageScrollViewer">
+        <Grid x:Name="PageRoot" Padding="36,24,36,36">
+            <!-- Keeps the cards from stretching across very wide windows. -->
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="1040" />
+            </Grid.ColumnDefinitions>
 
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0">
-                    <TextBlock x:Name="DescriptionText" TextWrapping="Wrap" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
-                    <TextBox x:Name="DescriptionEditBox" Visibility="Collapsed" TextWrapping="Wrap" AcceptsReturn="True" Height="120" />
+            <StackPanel>
+                <!-- Header: name, description and dates on the left; project commands on the right. -->
+                <Grid ColumnSpacing="24">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Spacing="4">
+                        <TextBox x:Name="TitleBox" Style="{StaticResource InlineEditTextBoxStyle}"
+                                 FontSize="28" FontWeight="SemiBold" PlaceholderText="Project name"
+                                 AutomationProperties.Name="Project name"
+                                 PreviewKeyDown="TitleBox_PreviewKeyDown" LostFocus="TitleBox_LostFocus" />
+                        <TextBox x:Name="DescriptionBox" Style="{StaticResource InlineEditTextBoxStyle}"
+                                 AcceptsReturn="True" PlaceholderText="Add a description"
+                                 Foreground="{ThemeResource DescriptionForegroundBrush}"
+                                 PlaceholderForeground="{ThemeResource TextFillColorTertiaryBrush}"
+                                 AutomationProperties.Name="Project description"
+                                 PreviewKeyDown="DescriptionBox_PreviewKeyDown" LostFocus="DescriptionBox_LostFocus" />
+
+                        <TextBlock x:Name="DatesText" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="0,4,0,0">
+                        <!-- Buttons with an icon and text: a button only takes its accessible name from plain-text
+                             content, so these give it explicitly. -->
+                        <Button x:Name="OpenProjectButton" Style="{StaticResource AccentButtonStyle}" Click="OpenProjectButton_Click"
+                                AutomationProperties.Name="Open project">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE8E5;" FontSize="16" />
+                                <TextBlock Text="Open project" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ProjectMoreButton" AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
+                            <FontIcon Glyph="&#xE712;" FontSize="16" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem Text="Delete project" Click="DeleteProjectMenuItem_Click">
+                                        <!-- Red when hovered or pressed, like a piece's Delete (keep the two the same). The
+                                             menu item's template looks these colours up from the item first. -->
+                                        <MenuFlyoutItem.Resources>
+                                            <ResourceDictionary>
+                                                <ResourceDictionary.ThemeDictionaries>
+                                                    <ResourceDictionary x:Key="Default">
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#C42B1C" />
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
+                                                    </ResourceDictionary>
+                                                    <ResourceDictionary x:Key="Light">
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#C42B1C" />
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
+                                                    </ResourceDictionary>
+                                                    <!-- High contrast keeps the system's highlight colours. -->
+                                                    <ResourceDictionary x:Key="HighContrast">
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                                                    </ResourceDictionary>
+                                                </ResourceDictionary.ThemeDictionaries>
+                                            </ResourceDictionary>
+                                        </MenuFlyoutItem.Resources>
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE74D;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,20,0,16">
+                    <Button x:Name="ReorderPiecesButton" Click="ReorderPiecesButton_Click" AutomationProperties.Name="Reorder pieces">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE8CB;" FontSize="16" />
+                            <TextBlock Text="Reorder pieces" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="AddPieceButton" Click="AddPieceButton_Click" AutomationProperties.Name="Add piece">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE710;" FontSize="16" />
+                            <TextBlock Text="Add piece" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
-                <Button x:Name="DescriptionEditButton" Grid.Column="1" ToolTipService.ToolTip="Edit description">
-                    <SymbolIcon x:Name="DescriptionEditIcon" Symbol="Edit" />
-                </Button>
-            </Grid>
 
-            <TextBlock x:Name="CreatedText" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
-
-            <TextBlock x:Name="PiecesHeaderText" Text="Pieces" FontWeight="SemiBold" Margin="0,12,0,0" />
-            <TextBlock x:Name="NoPiecesText" Text="No pieces added." FontStyle="Italic" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" Margin="0,8,0,0" Visibility="Collapsed" />
-
-            <ItemsControl x:Name="PiecesItemsControl">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="local:PieceEditableViewModel">
-                        <Border Margin="0,8" Padding="8" CornerRadius="6" Background="{ThemeResource SystemControlBackgroundAltHighBrush}" BorderBrush="{ThemeResource SystemControlDisabledBaseLowBrush}" BorderThickness="1">
-                            <Grid>
+                <!-- Piece cards and the add card share a layout: the card itself starts 24px down, and the
+                     preview (in the right column) starts at the top, so it stands out above the card's top edge
+                     and ends 10px above its bottom. The preview column takes 2/5 of the width, up to a 320px
+                     preview (2.4:1) plus its 16px margins. -->
+                <ItemsControl x:Name="PiecesItemsControl" IsTabStop="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:PieceCardViewModel">
+                            <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="3*" />
+                                    <ColumnDefinition Width="2*" MaxWidth="352" />
                                 </Grid.ColumnDefinitions>
 
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <TextBlock Text="{x:Bind Index}" FontWeight="SemiBold" Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}" />
-                                    <TextBlock Text="." FontWeight="SemiBold" Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}" />
+                                <Border Grid.ColumnSpan="2" Margin="0,24,0,0" MinHeight="{StaticResource PieceCardMinHeight}"
+                                        CornerRadius="{StaticResource OverlayCornerRadius}"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" />
 
-                                    <!-- Display mode -->
-                                    <StackPanel Orientation="Vertical" Visibility="{x:Bind IsEditing, Mode=OneWay, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
-                                        <TextBlock Text="{x:Bind Title, Mode=OneWay}" Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}" />
-                                        <TextBlock Text="{x:Bind Composer, Mode=OneWay}" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
-                                    </StackPanel>
-
-                                    <!-- Edit mode -->
-                                    <StackPanel Orientation="Vertical" Visibility="{x:Bind IsEditing, Mode=OneWay, Converter={StaticResource BoolToVis}}">
-                                        <TextBox Text="{x:Bind Title, Mode=TwoWay}" Width="300" />
-                                        <TextBox Text="{x:Bind Composer, Mode=TwoWay}" Width="300" />
+                                <StackPanel Margin="20,36,0,12" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}"
+                                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    <TextBlock Text="{x:Bind Composer, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                               Visibility="{x:Bind HasComposer, Mode=OneWay}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+                                        <Button Click="EditPieceButton_Click" CommandParameter="{x:Bind Id}" AutomationProperties.Name="Edit piece">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon Glyph="&#xE70F;" FontSize="16" />
+                                                <TextBlock Text="Edit piece" />
+                                            </StackPanel>
+                                        </Button>
+                                        <!-- Hide piece, or Show piece once it's hidden. -->
+                                        <Button Click="HidePieceButton_Click" CommandParameter="{x:Bind Id}"
+                                                AutomationProperties.Name="{x:Bind HideButtonText, Mode=OneWay}">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon Glyph="{x:Bind HideButtonGlyph, Mode=OneWay}" FontSize="16" />
+                                                <TextBlock Text="{x:Bind HideButtonText, Mode=OneWay}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="PieceMoreButton" AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
+                                            <FontIcon Glyph="&#xE712;" FontSize="16" />
+                                            <Button.Flyout>
+                                                <!-- Opening greys out Trim PDF for a piece without one, and the moves that can't
+                                                     go any further. Each move's Tag says which way it goes. -->
+                                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="PieceMenuFlyout_Opening">
+                                                    <MenuFlyoutItem Text="Trim PDF" Tag="Trim" Click="TrimPdfMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE7A8;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="Move up" Tag="Up" Click="MovePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE74A;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Move down" Tag="Down" Click="MovePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE74B;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Move to top" Tag="Top" Click="MovePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE898;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Move to bottom" Tag="Bottom" Click="MovePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE896;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="Delete" Click="DeletePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <!-- Red when hovered or pressed, like the project's Delete (keep the two the same). -->
+                                                        <MenuFlyoutItem.Resources>
+                                                            <ResourceDictionary>
+                                                                <ResourceDictionary.ThemeDictionaries>
+                                                                    <ResourceDictionary x:Key="Default">
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#C42B1C" />
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
+                                                                    </ResourceDictionary>
+                                                                    <ResourceDictionary x:Key="Light">
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#C42B1C" />
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
+                                                                    </ResourceDictionary>
+                                                                    <!-- High contrast keeps the system's highlight colours. -->
+                                                                    <ResourceDictionary x:Key="HighContrast">
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                                                                    </ResourceDictionary>
+                                                                </ResourceDictionary.ThemeDictionaries>
+                                                            </ResourceDictionary>
+                                                        </MenuFlyoutItem.Resources>
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE74D;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
                                     </StackPanel>
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <Button Click="EditPieceButton_Click" CommandParameter="{x:Bind Id, Mode=OneTime}">
-                                        <SymbolIcon Symbol="{x:Bind IsEditing, Mode=OneWay, Converter={StaticResource BoolToSymbol}}" />
-                                    </Button>
-                                    <Button HorizontalAlignment="Right">
-                                        <Button.Flyout>
-                                            <MenuFlyout>
-                                                <MenuFlyoutItem Text="Move Up" Click="MovePieceUp_Click" CommandParameter="{x:Bind Id}" IsEnabled="{x:Bind CanMoveUp, Mode=OneWay}" />
-                                                <MenuFlyoutItem Text="Move Down" Click="MovePieceDown_Click" CommandParameter="{x:Bind Id}" IsEnabled="{x:Bind CanMoveDown, Mode=OneWay}" />
-                                                <MenuFlyoutItem Text="Delete" Click="DeletePieceMenuItem_Click" CommandParameter="{x:Bind Id}" />
-                                            </MenuFlyout>
-                                        </Button.Flyout>
-                                        <SymbolIcon Symbol="More" />
-                                    </Button>
-                                </StackPanel>
+                                <!-- The top of the piece's first page (the first shown, if its PDF is trimmed); a music note
+                                     until it's rendered, or if there's no PDF. Sheet music is printed on white whatever the
+                                     app theme, which the rendered page brings. While the piece is hidden its contents fade
+                                     (not the box, which would let the card's top edge show through). -->
+                                <Grid Grid.Column="1" Style="{StaticResource PiecePreviewBoxStyle}">
+                                    <!-- Rounded like the layers in it: a square layer faded inside the rounded box showed
+                                         a diagonal seam. -->
+                                    <Grid Opacity="{x:Bind PreviewOpacity, Mode=OneWay}" CornerRadius="3">
+                                        <Grid Visibility="{x:Bind ShowPlaceholder, Mode=OneWay}">
+                                            <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="3" />
+                                            <FontIcon Glyph="&#xEC4F;" FontSize="28" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        </Grid>
+                                        <Border CornerRadius="3">
+                                            <Border.Background>
+                                                <ImageBrush ImageSource="{x:Bind Thumbnail, Mode=OneWay}" Stretch="UniformToFill" AlignmentY="Top" />
+                                            </Border.Background>
+                                        </Border>
+                                    </Grid>
+                                </Grid>
                             </Grid>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
-                <Button x:Name="AddPieceButton" Content="Add Piece" HorizontalAlignment="Left" Click="AddPieceButton_Click" />
-                <Button x:Name="OpenProjectButton" Content="Open" HorizontalAlignment="Left" Click="OpenProjectButton_Click" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="2*" MaxWidth="352" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button x:Name="AddPieceCardButton" Grid.ColumnSpan="2" Margin="0,24,0,0" MinHeight="{StaticResource PieceCardMinHeight}"
+                            Style="{StaticResource AddPieceCardButtonStyle}" Click="AddPieceButton_Click"
+                            AutomationProperties.Name="Add new piece">
+                        <!-- In light theme a button's hover fill is barely different from the card's white, so it's
+                             a light grey here (and a lighter one when pressed). Dark and high contrast have the
+                             button's own colours (ControlFillColorSecondary/Tertiary, and the system's). They have
+                             to be here too: without them the light ones weren't picked up when the app was switched
+                             from dark to light while running. -->
+                        <Button.Resources>
+                            <ResourceDictionary>
+                                <ResourceDictionary.ThemeDictionaries>
+                                    <ResourceDictionary x:Key="Default">
+                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#15FFFFFF" />
+                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#08FFFFFF" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="Light">
+                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#CCF0F0F0" />
+                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#CCF5F5F5" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="HighContrast">
+                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                                    </ResourceDictionary>
+                                </ResourceDictionary.ThemeDictionaries>
+                            </ResourceDictionary>
+                        </Button.Resources>
+                    </Button>
+
+                    <StackPanel Margin="20,36,0,12" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <TextBlock Text="Add new piece" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock Text="Add a title, composer and PDF" Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+
+                    <!-- A plain "+", soft like the music note in an empty piece preview. -->
+                    <Grid Grid.Column="1" Style="{StaticResource PiecePreviewBoxStyle}" IsHitTestVisible="False">
+                        <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="3" />
+                        <FontIcon Glyph="&#xE710;" FontSize="28" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </Grid>
+                </Grid>
             </StackPanel>
-        </StackPanel>
-    </Grid>
+        </Grid>
+    </ScrollViewer>
 </Page>

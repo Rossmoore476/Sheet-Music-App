@@ -154,6 +154,8 @@ namespace Sheet_Music_App
                     Content = $"{folder}\n\n{ex.Message}",
                     CloseButtonText = "OK",
                     XamlRoot = XamlRoot,
+                    // A dialog isn't inside the page, so without this it keeps the system's theme, not the app's.
+                    RequestedTheme = ActualTheme,
                 }.ShowAsync();
             }
         }
@@ -254,6 +256,7 @@ namespace Sheet_Music_App
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
             };
             return await dialog.ShowAsync();
         }
@@ -307,6 +310,7 @@ namespace Sheet_Music_App
                     },
                     CloseButtonText = "OK",
                     XamlRoot = XamlRoot,
+                    RequestedTheme = ActualTheme,
                 };
                 await dialog.ShowAsync();
             }

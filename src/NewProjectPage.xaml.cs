@@ -83,7 +83,9 @@ namespace Sheet_Music_App
                     Title = "Discard changes?",
                     Content = "You have unsaved changes. If you navigate away they will be lost. Do you want to discard changes?",
                     PrimaryButtonText = "Discard",
-                    CloseButtonText = "Cancel"
+                    CloseButtonText = "Cancel",
+                    // A dialog isn't inside the page, so without this it keeps the system's theme, not the app's.
+                    RequestedTheme = ActualTheme,
                 };
                 if (this.XamlRoot != null) dlg.XamlRoot = this.XamlRoot;
 
@@ -248,7 +250,8 @@ namespace Sheet_Music_App
             {
                 Title = "Sheet Music App",
                 Content = text,
-                CloseButtonText = "OK"
+                CloseButtonText = "OK",
+                RequestedTheme = ActualTheme,
             };
             // ContentDialog requires a XamlRoot when shown from a page that may not be
             // directly attached to the visual tree in some hosting scenarios. Set it

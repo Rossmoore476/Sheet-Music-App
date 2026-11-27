@@ -56,7 +56,8 @@ namespace Sheet_Music_App
                     }
 
                     // Determine whether the project contains any PDFs
-                    vm.HasPdfs = proj.Pieces.Any(pp => pp.Pdfs != null && pp.Pdfs.Count > 0);
+                    // (Not with every piece hidden: opening the project would show nothing.)
+                    vm.HasPdfs = proj.HasMusicToShow();
 
                     vm.NoPiecesNote = vm.Pieces.Count == 0 ? "No pieces added." : string.Empty;
 
@@ -115,7 +116,9 @@ namespace Sheet_Music_App
                     Title = "Delete project?",
                     Content = "Are you sure you want to delete the project '" + projVm.Name + "'? This cannot be undone.",
                     PrimaryButtonText = "Delete",
-                    CloseButtonText = "Cancel"
+                    CloseButtonText = "Cancel",
+                    // A dialog isn't inside the page, so without this it keeps the system's theme, not the app's.
+                    RequestedTheme = ActualTheme,
                 };
                 if (this.XamlRoot != null) dlg.XamlRoot = this.XamlRoot;
 
@@ -139,7 +142,8 @@ namespace Sheet_Music_App
                         {
                             Title = "Delete failed",
                             Content = "Failed to delete project: " + ex.Message,
-                            CloseButtonText = "OK"
+                            CloseButtonText = "OK",
+                            RequestedTheme = ActualTheme,
                         };
                         if (this.XamlRoot != null) err.XamlRoot = this.XamlRoot;
                         await err.ShowAsync();

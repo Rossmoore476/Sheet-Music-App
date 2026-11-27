@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using Sheet_Music_App.Storage;
 using Sheet_Music_App.Models;
@@ -219,7 +220,8 @@ namespace Sheet_Music_App
 
         private async void FileSaveMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            var dlg = new ContentDialog { Title = "Save", Content = "Save not implemented.", CloseButtonText = "OK" };
+            // (RequestedTheme: a dialog isn't inside the page, so without it it keeps the system's theme, not the app's.)
+            var dlg = new ContentDialog { Title = "Save", Content = "Save not implemented.", CloseButtonText = "OK", RequestedTheme = ActualTheme };
             if (this.XamlRoot != null) dlg.XamlRoot = this.XamlRoot;
             await dlg.ShowAsync();
         }
@@ -538,6 +540,7 @@ namespace Sheet_Music_App
                 if (proj != null)
                 {
                     FullscreenTitle.Text = proj.Name;
+                    await RecordOpenedAsync(proj);
                 }
                 else
                 {
@@ -555,6 +558,21 @@ namespace Sheet_Music_App
             }
         }
 
+        /// <summary>Saves when the project was opened, for the project page's "Opened" date.</summary>
+        private async Task RecordOpenedAsync(Project proj)
+        {
+            proj.LastOpened = DateTime.UtcNow;
+            try
+            {
+                await _storage!.SaveProjectAsync(proj);
+            }
+            catch (Exception ex)
+            {
+                // Not worth interrupting the music for.
+                System.Diagnostics.Debug.WriteLine($"Couldn't record that project {proj.Id} was opened: {ex}");
+            }
+        }
+
         private void BackButton_Click(object sender, RoutedEventArgs e)
         {
             MainWindow.Current?.CloseProjectFullscreen();
@@ -567,7 +585,8 @@ namespace Sheet_Music_App
             _tallestPageHeight = 0;
             _fitMode = FitMode.Width;
             _pieces.Clear();
-            _pieces.AddRange(proj.Pieces);
+            // Hidden pieces aren't shown (or listed to jump to).
+            _pieces.AddRange(proj.Pieces.Where(p => !p.IsHidden));
             _pieceFirstPages.Clear();
             _pageImages.Clear();
 
@@ -598,8 +617,9 @@ namespace Sheet_Music_App
             var pdfsFolder = Path.Combine(projectFolder, "pdfs");
             if (!Directory.Exists(pdfsFolder)) return;
 
-            // Iterate pieces in order and render each PDF's pages
-            foreach (var piece in proj.Pieces)
+            // Render the pieces that aren't hidden in order, and the pages of each PDF its range keeps (all, if it
+            // isn't trimmed). Present mode shows the same pages.
+            foreach (var piece in _pieces)
             {
                 foreach (var pdfMeta in piece.Pdfs)
                 {
@@ -610,9 +630,9 @@ namespace Sheet_Music_App
                     {
                         var storageFile = await StorageFile.GetFileFromPathAsync(filePath);
                         var pdfDoc = await WinPdf.PdfDocument.LoadFromFileAsync(storageFile);
-                        for (uint i = 0; i < pdfDoc.PageCount; i++)
+                        foreach (var i in PageRanges.PageIndexesToShow(pdfMeta.PageRange, (int)pdfDoc.PageCount))
                         {
-                            var (pageElement, pageImage) = await RenderPageAsync(pdfDoc, i, piece.Title);
+                            var (pageElement, pageImage) = await RenderPageAsync(pdfDoc, (uint)i, piece.Title);
                             PdfPagesPanel.Children.Add(pageElement);
                             _pageImages.Add(pageImage);
                             _pieceFirstPages.TryAdd(piece, pageElement);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
 
 namespace Sheet_Music_App.Models
@@ -11,9 +12,17 @@ namespace Sheet_Music_App.Models
         public string Description { get; set; } = string.Empty;
         public DateTime Created { get; set; } = DateTime.UtcNow;
         public DateTime LastModified { get; set; } = DateTime.UtcNow;
+        /// <summary>When the project was last opened (its music shown), or null if it never has been.</summary>
+        public DateTime? LastOpened { get; set; }
         public List<Piece> Pieces { get; set; } = new List<Piece>();
         public StorageInfo Storage { get; set; } = new StorageInfo();
         public int Version { get; set; } = 1;
+
+        /// <summary>
+        /// Whether opening the project would show anything: a piece that isn't hidden has a PDF. (A method, so it
+        /// isn't saved with the project.)
+        /// </summary>
+        public bool HasMusicToShow() => Pieces.Any(p => !p.IsHidden && p.Pdfs?.Count > 0);
     }
 
     public class Piece
@@ -22,6 +31,8 @@ namespace Sheet_Music_App.Models
         public string Title { get; set; } = string.Empty;
         public string Composer { get; set; } = string.Empty;
         public List<PdfDocument> Pdfs { get; set; } = new List<PdfDocument>();
+        /// <summary>Hidden pieces stay in the project but aren't shown when it's opened or presented.</summary>
+        public bool IsHidden { get; set; }
     }
 
     public class PdfDocument
@@ -29,6 +40,11 @@ namespace Sheet_Music_App.Models
         public Guid Id { get; set; } = Guid.NewGuid();
         public string FileName { get; set; } = string.Empty; // stored file name in project folder
         public int PageCount { get; set; }
+        /// <summary>
+        /// The pages shown when the project is opened or presented, like "1-4, 7" (see <see cref="PageRanges"/>),
+        /// or null for all of them.
+        /// </summary>
+        public string? PageRange { get; set; }
     }
 
     public class StorageInfo

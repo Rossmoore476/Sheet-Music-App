@@ -102,6 +102,33 @@ namespace Sheet_Music_App
             {
                 try { nvSample.SelectedItem = _lastSelectedItem; } catch { }
             }
+
+            // The project page under the overlay shows when the project was last opened, which opening it just changed.
+            if (ContentFrame.Content is ProjectDetailsPage details)
+            {
+                _ = details.ReloadAsync();
+            }
+        }
+
+        /// <summary>
+        /// Takes a deleted project's page out of the back and forward history, so Back can't return to it.
+        /// </summary>
+        public void RemoveProjectFromHistory(string projectId)
+        {
+            static void Remove(IList<PageStackEntry> stack, string id)
+            {
+                for (int i = stack.Count - 1; i >= 0; i--)
+                {
+                    if (stack[i].SourcePageType == typeof(ProjectDetailsPage) && stack[i].Parameter is string entryId && entryId == id)
+                    {
+                        stack.RemoveAt(i);
+                    }
+                }
+            }
+
+            Remove(ContentFrame.BackStack, projectId);
+            Remove(ContentFrame.ForwardStack, projectId);
+            nvSample.IsBackEnabled = ContentFrame.CanGoBack;
         }
 
         #region Title bar and present mode
