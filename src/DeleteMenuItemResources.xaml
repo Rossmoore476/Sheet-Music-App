@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Delete menu item's colours: red when hovered or pressed. Used as the item's own resources, where its template
+     looks them up first:
+         <MenuFlyoutItem.Resources>
+             <ResourceDictionary Source="ms-appx:///DeleteMenuItemResources.xaml" />
+         </MenuFlyoutItem.Resources>
+     All three themes are given, so the colours follow the app's theme when it's switched while running. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <!-- The red of the window's close button, with white text. -->
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#C42B1C" />
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
+            <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#C42B1C" />
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
+            <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
+        </ResourceDictionary>
+        <!-- High contrast keeps the system's highlight colours. -->
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

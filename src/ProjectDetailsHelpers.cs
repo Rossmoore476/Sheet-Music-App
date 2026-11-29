@@ -32,7 +32,7 @@ namespace Sheet_Music_App
         public string Composer
         {
             get => _composer;
-            set { _composer = value; Notify(); Notify(nameof(HasComposer)); }
+            set { _composer = value; Notify(); Notify(nameof(HasComposer)); Notify(nameof(PagesText)); }
         }
 
         public bool HasComposer => !string.IsNullOrWhiteSpace(Composer);
@@ -40,8 +40,50 @@ namespace Sheet_Music_App
         /// <summary>The stored name of the PDF the thumbnail comes from (the piece's first), or null if it has none.</summary>
         public string? PdfFileName { get; set; }
 
+        private string? _pageRange;
         /// <summary>That PDF's trimmed page range (the thumbnail is its first page), or null for all pages.</summary>
-        public string? PageRange { get; set; }
+        public string? PageRange
+        {
+            get => _pageRange;
+            set { _pageRange = value; Notify(); Notify(nameof(PagesText)); Notify(nameof(PageCountText)); }
+        }
+
+        /// <summary>Where the preview starts down the page (see <see cref="PdfDocument.PreviewTop"/>); 0 for the top.</summary>
+        public double PreviewTop { get; set; }
+
+        private int? _pdfPageCount;
+        /// <summary>How many pages that PDF has: null until the thumbnail is rendered, and 0 if it can't be read.</summary>
+        public int? PdfPageCount
+        {
+            get => _pdfPageCount;
+            set { _pdfPageCount = value; Notify(); Notify(nameof(PagesText)); Notify(nameof(PageCountText)); }
+        }
+
+        /// <summary>
+        /// How many pages the piece shows: the trimmed count, if its PDF is trimmed. Null without a PDF, until the count
+        /// is known, or if the PDF can't be read.
+        /// </summary>
+        private int? ShownPageCount =>
+            PdfFileName != null && PdfPageCount is > 0 ? PageRanges.PageIndexesToShow(PageRange, PdfPageCount.Value).Count : null;
+
+        /// <summary>
+        /// The card's note of how many pages the piece shows, after the composer: "· 3 pages", or "3 pages" with no
+        /// composer. "No PDF" without one; empty until the count is known, or if the PDF can't be read.
+        /// </summary>
+        public string PagesText
+        {
+            get
+            {
+                string note;
+                if (PdfFileName == null) note = "No PDF";
+                else if (ShownPageCount is not int shown) return "";
+                else note = shown == 1 ? "1 page" : $"{shown} pages";
+                return HasComposer ? " · " + note : note;
+            }
+        }
+
+        /// <summary>Details view's Pages column: "3", "No PDF", or empty, as for <see cref="PagesText"/>.</summary>
+        public string PageCountText => PdfFileName == null ? "No PDF" : ShownPageCount?.ToString() ?? "";
 
         private bool _isHidden;
         /// <summary>Hidden pieces aren't shown when the project is opened; the card greys out the preview.</summary>
@@ -55,12 +97,19 @@ namespace Sheet_Music_App
                 Notify(nameof(HideButtonText));
                 Notify(nameof(HideButtonGlyph));
                 Notify(nameof(PreviewOpacity));
+                Notify(nameof(RowGlyph));
+                Notify(nameof(RowTextOpacity));
             }
         }
 
+        /// <summary>Details view's row icon: a music note, or the crossed-out eye (Hide) for a hidden piece.</summary>
+        public string RowGlyph => char.ConvertFromUtf32(IsHidden ? 0xED1A : 0xEC4F);
+        /// <summary>Details view greys out a hidden piece's text (less than its preview in card view: it's text).</summary>
+        public double RowTextOpacity => IsHidden ? 0.6 : 1;
+
         public string HideButtonText => IsHidden ? "Show piece" : "Hide piece";
         /// <summary>An eye (View) to show it again, or a crossed-out eye (Hide) to hide it.</summary>
-        public string HideButtonGlyph => IsHidden ? "" : "";
+        public string HideButtonGlyph => IsHidden ? "\uE890" : "\uED1A";
         public double PreviewOpacity => IsHidden ? 0.35 : 1;
 
         private ImageSource? _thumbnail;
@@ -79,6 +128,23 @@ namespace Sheet_Music_App
 
         public event PropertyChangedEventHandler? PropertyChanged;
         private void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+
+    /// <summary>
+    /// The part of a page that a piece card's preview shows: a frame the shape of the preview at its full size, as wide
+    /// as the page, that Adjust preview moves down it. (On a narrower window the preview is taller for its width, so it
+    /// shows a little more below the frame.)
+    /// </summary>
+    public static class PreviewFrame
+    {
+        /// <summary>The preview's width over its height at full size: the 320 x 132 box, less its 1px border.</summary>
+        public const double Aspect = 318.0 / 130;
+
+        /// <summary>The frame's height as a fraction of the page's (all of it, for a page wider than the frame's shape).</summary>
+        public static double HeightFraction(double pageWidth, double pageHeight) => Math.Min(1, pageWidth / Aspect / pageHeight);
+
+        /// <summary>The furthest down the page the frame's top can go, as a fraction of the page's height.</summary>
+        public static double MaxTop(double pageWidth, double pageHeight) => 1 - HeightFraction(pageWidth, pageHeight);
     }
 
     /// <summary>The Trim PDF dialog: the pages typed, checked against the PDF as they're typed.</summary>

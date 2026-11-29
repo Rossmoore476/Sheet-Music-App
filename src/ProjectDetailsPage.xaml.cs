@@ -30,6 +30,10 @@ namespace Sheet_Music_App
         // Previews are at most 320 DIPs wide (see the cards' columns); this many pixels stay sharp up to 250% scaling.
         private const uint ThumbnailRenderWidth = 800;
 
+        // AppSettings.PieceView for details view (anything else is card view).
+        private const string DetailsPieceView = "Details";
+        private const string CardsPieceView = "Cards";
+
         private LocalFolderStorage? _storage;
         private Guid? _projectId;
         private Project? _project;
@@ -46,7 +50,10 @@ namespace Sheet_Music_App
         public ProjectDetailsPage()
         {
             InitializeComponent();
+            // Card view and details view show the same pieces.
             PiecesItemsControl.ItemsSource = _pieceCards;
+            PieceRowsItemsControl.ItemsSource = _pieceCards;
+            ShowPieceView(details: AppSettings.Current.PieceView == DetailsPieceView);
 
             // Clicking off a text box onto something that can't take focus (the page, a card) leaves the focus where it
             // is, so no LostFocus comes; catch those clicks here, including ones the controls under them handle.
@@ -148,9 +155,10 @@ namespace Sheet_Music_App
             foreach (var piece in _project.Pieces)
             {
                 var card = CreateCard(piece);
-                if (previous.TryGetValue(piece.Id, out var old) && old.PdfFileName == card.PdfFileName && old.PageRange == card.PageRange)
+                if (previous.TryGetValue(piece.Id, out var old) && old.PdfFileName == card.PdfFileName)
                 {
-                    card.Thumbnail = old.Thumbnail;
+                    card.PdfPageCount = old.PdfPageCount;
+                    if (old.PageRange == card.PageRange && old.PreviewTop == card.PreviewTop) card.Thumbnail = old.Thumbnail;
                 }
                 _pieceCards.Add(card);
             }
@@ -165,11 +173,20 @@ namespace Sheet_Music_App
             Composer = piece.Composer,
             PdfFileName = piece.Pdfs?.FirstOrDefault()?.FileName,
             PageRange = piece.Pdfs?.FirstOrDefault()?.PageRange,
+            PreviewTop = piece.Pdfs?.FirstOrDefault()?.PreviewTop ?? 0,
             IsHidden = piece.IsHidden,
         };
 
         private PieceCardViewModel? FindCard(object? commandParameter) =>
             commandParameter is Guid id ? _pieceCards.FirstOrDefault(c => c.Id == id) : null;
+
+        /// <summary>The piece a card's button, or a "..." menu item in either view, is for (its CommandParameter).</summary>
+        private PieceCardViewModel? CardFor(object sender) => sender switch
+        {
+            Button button => FindCard(button.CommandParameter),
+            MenuFlyoutItem item => FindCard(item.CommandParameter),
+            _ => null,
+        };
 
         private Piece? FindPiece(PieceCardViewModel? card) =>
             card == null ? null : _project?.Pieces.FirstOrDefault(p => p.Id == card.Id);
@@ -179,6 +196,25 @@ namespace Sheet_Music_App
             ReorderPiecesButton.IsEnabled = _pieceCards.Count > 1;
             // The project view shows the PDFs of the pieces that aren't hidden, so with none there's nothing to open.
             OpenProjectButton.IsEnabled = _project?.HasMusicToShow() == true;
+            // (Card view has the add card instead.)
+            NoPiecesText.Visibility = _pieceCards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void PieceViewButton_Click(object sender, RoutedEventArgs e)
+        {
+            ShowPieceView(details: sender == DetailsViewButton);
+            AppSettings.Current.PieceView = sender == DetailsViewButton ? DetailsPieceView : CardsPieceView;
+            AppSettings.Current.Save();
+        }
+
+        /// <summary>Shows the pieces as cards or as details view's rows, and checks that view's switcher button.</summary>
+        private void ShowPieceView(bool details)
+        {
+            PiecesItemsControl.Visibility = AddPieceCard.Visibility = details ? Visibility.Collapsed : Visibility.Visible;
+            DetailsViewPanel.Visibility = details ? Visibility.Visible : Visibility.Collapsed;
+            // (Clicking the checked one would uncheck it; this checks it again.)
+            CardViewButton.IsChecked = !details;
+            DetailsViewButton.IsChecked = details;
         }
 
         private async Task<string?> GetPdfsFolderAsync()
@@ -209,42 +245,66 @@ namespace Sheet_Music_App
             {
                 if (generation != _thumbnailGeneration) return;
                 if (card.Thumbnail != null || card.PdfFileName == null) continue;
-                card.Thumbnail = await RenderThumbnailAsync(Path.Combine(pdfsFolder, card.PdfFileName), card.PageRange);
+                (card.Thumbnail, card.PdfPageCount) = await RenderThumbnailAsync(Path.Combine(pdfsFolder, card.PdfFileName), card.PageRange, card.PreviewTop);
             }
         }
 
         /// <summary>
-        /// The first page shown of the PDF (the card shows the top of it): its first page, or the first of its trimmed
-        /// range. Null if it can't be read.
+        /// A card's preview: the first page shown of the PDF from where its preview starts down (the card shows the top
+        /// of it). Null if it can't be read. Also how many pages the PDF has (0 if it can't be read), as it's open.
         /// </summary>
-        private static async Task<ImageSource?> RenderThumbnailAsync(string pdfPath, string? pageRange)
+        /// <param name="previewTop">Where the preview starts down the page (Adjust preview), as a fraction of its height.</param>
+        private static async Task<(ImageSource? Image, int PageCount)> RenderThumbnailAsync(string pdfPath, string? pageRange, double previewTop)
         {
-            if (!File.Exists(pdfPath)) return null;
+            var (image, pageCount, _) = await RenderFirstShownPageAsync(pdfPath, pageRange, previewTop);
+            return (image, pageCount);
+        }
+
+        /// <summary>
+        /// The first page shown of the PDF: its first page, or the first of its trimmed range. All of it, or with
+        /// <paramref name="previewTop"/> the part from there down. Null if it can't be read. Also how many pages the
+        /// PDF has (0 if it can't be read), and the page's size.
+        /// </summary>
+        private static async Task<(ImageSource? Image, int PageCount, Windows.Foundation.Size PageSize)> RenderFirstShownPageAsync(
+            string pdfPath, string? pageRange, double previewTop = 0)
+        {
+            if (!File.Exists(pdfPath)) return (null, 0, default);
+            int pageCount = 0;
             try
             {
                 var file = await StorageFile.GetFileFromPathAsync(pdfPath);
                 var pdf = await WinPdf.PdfDocument.LoadFromFileAsync(file);
-                if (pdf.PageCount == 0) return null;
+                pageCount = (int)pdf.PageCount;
+                if (pageCount == 0) return (null, 0, default);
 
-                using var page = pdf.GetPage((uint)PageRanges.PageIndexesToShow(pageRange, (int)pdf.PageCount)[0]);
+                using var page = pdf.GetPage((uint)PageRanges.PageIndexesToShow(pageRange, pageCount)[0]);
+                var size = page.Size;
+                var options = new WinPdf.PdfPageRenderOptions { DestinationWidth = ThumbnailRenderWidth };
+                if (previewTop > 0)
+                {
+                    // (Kept where the frame fits on the page: it was saved for this page, but the range may have changed.)
+                    var y = Math.Min(previewTop, PreviewFrame.MaxTop(size.Width, size.Height)) * size.Height;
+                    options.SourceRect = new Windows.Foundation.Rect(0, y, size.Width, size.Height - y);
+                }
                 using var stream = new InMemoryRandomAccessStream();
-                await page.RenderToStreamAsync(stream, new WinPdf.PdfPageRenderOptions { DestinationWidth = ThumbnailRenderWidth });
+                await page.RenderToStreamAsync(stream, options);
                 stream.Seek(0);
 
                 var bitmap = new BitmapImage();
                 await bitmap.SetSourceAsync(stream);
-                return bitmap;
+                return (bitmap, pageCount, size);
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Couldn't render a thumbnail of {pdfPath}: {ex}");
-                return null;
+                Debug.WriteLine($"Couldn't render a page of {pdfPath}: {ex}");
+                return (null, pageCount, default);
             }
         }
 
+        /// <summary>Edit piece: the card's button, or details view's menu item.</summary>
         private async void EditPieceButton_Click(object sender, RoutedEventArgs e)
         {
-            var card = FindCard((sender as Button)?.CommandParameter);
+            var card = CardFor(sender);
             var piece = card == null ? null : _project?.Pieces.FirstOrDefault(p => p.Id == card.Id);
             if (card == null || piece == null) return;
 
@@ -271,10 +331,13 @@ namespace Sheet_Music_App
             await SaveProjectAsync();
         }
 
-        /// <summary>Hides the piece from the project view and present mode, or shows it again.</summary>
+        /// <summary>
+        /// Hides the piece from the project view and present mode, or shows it again: the card's button, or details
+        /// view's menu item.
+        /// </summary>
         private async void HidePieceButton_Click(object sender, RoutedEventArgs e)
         {
-            var card = FindCard((sender as Button)?.CommandParameter);
+            var card = CardFor(sender);
             var piece = FindPiece(card);
             if (card == null || piece == null) return;
 
@@ -293,6 +356,7 @@ namespace Sheet_Music_App
             var pdfsFolder = await GetPdfsFolderAsync();
             var pdfPath = pdfsFolder == null ? null : Path.Combine(pdfsFolder, pdf.FileName);
             var pageCount = pdfPath == null ? 0 : await GetPageCountAsync(pdfPath);
+            card.PdfPageCount = pageCount;
             if (pdfPath == null || pageCount == 0)
             {
                 await ShowMessageAsync("Couldn't trim the PDF", $"The PDF of “{card.DisplayTitle}” couldn't be read.");
@@ -340,7 +404,57 @@ namespace Sheet_Music_App
             pdf.PageRange = card.PageRange = range;
             await SaveProjectAsync();
             // The preview is the first page shown, which may have changed. (A failed render keeps the old one.)
-            card.Thumbnail = await RenderThumbnailAsync(pdfPath, range) ?? card.Thumbnail;
+            card.Thumbnail = (await RenderThumbnailAsync(pdfPath, range, card.PreviewTop)).Image ?? card.Thumbnail;
+        }
+
+        /// <summary>
+        /// Chooses the part of the first page shown that the piece's card previews: a frame the preview's shape, moved
+        /// up or down the page.
+        /// </summary>
+        private async void AdjustPreviewMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            var card = CardFor(sender);
+            var pdf = FindPiece(card)?.Pdfs?.FirstOrDefault();
+            if (card == null || pdf == null) return;
+
+            var pdfsFolder = await GetPdfsFolderAsync();
+            var pdfPath = pdfsFolder == null ? null : Path.Combine(pdfsFolder, pdf.FileName);
+            var (page, _, size) = pdfPath == null ? default : await RenderFirstShownPageAsync(pdfPath, pdf.PageRange);
+            if (pdfPath == null || page == null)
+            {
+                await ShowMessageAsync("Couldn't adjust the preview", $"The PDF of “{card.DisplayTitle}” couldn't be read.");
+                return;
+            }
+
+            var picker = new PreviewFramePicker(page, size.Width, size.Height, card.PreviewTop);
+            var intro = new TextBlock
+            {
+                Text = $"Drag the frame to the part of “{card.DisplayTitle}” to show on its card.",
+                TextWrapping = TextWrapping.Wrap,
+            };
+            var dialog = CreateDialog("Adjust preview", new StackPanel { Spacing = 12, Children = { intro, picker } }, "Save", "Cancel");
+            if (card.PreviewTop > 0) dialog.SecondaryButtonText = "Reset to top";
+            // So the arrow keys move the frame straight away.
+            dialog.Opened += (_, _) => picker.Focus(FocusState.Programmatic);
+
+            double top;
+            switch (await dialog.ShowAsync())
+            {
+                case ContentDialogResult.Primary:
+                    top = Math.Round(picker.Top, 4);
+                    break;
+                case ContentDialogResult.Secondary:
+                    top = 0;
+                    break;
+                default:
+                    return;
+            }
+            if (top == card.PreviewTop) return;
+
+            pdf.PreviewTop = top > 0 ? top : null;
+            card.PreviewTop = top;
+            await SaveProjectAsync();
+            card.Thumbnail = (await RenderThumbnailAsync(pdfPath, pdf.PageRange, top)).Image ?? card.Thumbnail;
         }
 
         private static async Task<int> GetPageCountAsync(string pdfPath)
@@ -459,8 +573,8 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
-        /// Greys out, in a piece's "..." menu, Trim PDF if the piece has no PDF, and the moves that would take it past
-        /// the top or bottom.
+        /// Greys out, in a piece's "..." menu, Adjust preview if the piece has no PDF (or one that can't be read), Trim
+        /// PDF as well if it has only one page, and the moves that would take it past the top or bottom.
         /// </summary>
         private void PieceMenuFlyout_Opening(object sender, object e)
         {
@@ -471,7 +585,14 @@ namespace Sheet_Music_App
                 var card = FindCard(item.CommandParameter);
                 if (tag == "Trim")
                 {
-                    item.IsEnabled = card?.PdfFileName != null;
+                    // Until the thumbnail is in, the page count isn't known; the dialog then finds it.
+                    item.IsEnabled = card?.PdfFileName != null && (card.PdfPageCount == null || card.PdfPageCount > 1);
+                    continue;
+                }
+                if (tag == "Preview")
+                {
+                    // (A count of 0: the PDF can't be read, so there's no page to show.)
+                    item.IsEnabled = card?.PdfFileName != null && card.PdfPageCount != 0;
                     continue;
                 }
                 var from = card == null ? -1 : _pieceCards.IndexOf(card);
@@ -509,10 +630,12 @@ namespace Sheet_Music_App
             _ => index,
         };
 
+        /// <summary>Focuses the "..." button of the piece's card, or of its row in details view.</summary>
         private void FocusPieceMoreButton(PieceCardViewModel card)
         {
-            PiecesItemsControl.UpdateLayout();
-            if (PiecesItemsControl.ContainerFromItem(card) is DependencyObject container
+            var items = DetailsViewPanel.Visibility == Visibility.Visible ? PieceRowsItemsControl : PiecesItemsControl;
+            items.UpdateLayout();
+            if (items.ContainerFromItem(card) is DependencyObject container
                 && VisualTreeHelper.GetChildrenCount(container) > 0
                 && VisualTreeHelper.GetChild(container, 0) is FrameworkElement cardRoot
                 && cardRoot.FindName("PieceMoreButton") is Button moreButton)
@@ -577,13 +700,7 @@ namespace Sheet_Music_App
             {
                 if (!string.IsNullOrEmpty(chosenPath) && File.Exists(chosenPath))
                 {
-                    var pdf = new PdfDocument { Id = Guid.NewGuid(), FileName = Path.GetFileName(chosenPath) };
-                    newPiece.Pdfs.Add(pdf);
-                    var projectFolder = _storage.GetProjectFolderPath(_project);
-                    var pdfsFolder = Path.Combine(projectFolder, "pdfs");
-                    Directory.CreateDirectory(pdfsFolder);
-                    var destPath = Path.Combine(pdfsFolder, pdf.FileName);
-                    File.Copy(chosenPath, destPath, true);
+                    newPiece.Pdfs.Add(CopyPdfIntoProject(chosenPath));
                 }
             }
             catch (Exception ex)
@@ -597,6 +714,21 @@ namespace Sheet_Music_App
             UpdateCommandStates();
             await SaveProjectAsync();
             _ = LoadThumbnailsAsync();
+        }
+
+        /// <summary>
+        /// Copies a PDF into the project's pdfs folder for a new piece. It never replaces one that's there: each piece
+        /// has its own copy, so if another piece's PDF has the same name (it may be the same PDF, for another part of
+        /// it), this one is saved as "Name (1).pdf" and so on.
+        /// </summary>
+        private PdfDocument CopyPdfIntoProject(string sourcePath)
+        {
+            var pdfsFolder = Path.Combine(_storage!.GetProjectFolderPath(_project!), "pdfs");
+            Directory.CreateDirectory(pdfsFolder);
+            var namesInUse = _project!.Pieces.SelectMany(p => p.Pdfs ?? new List<PdfDocument>()).Select(pdf => pdf.FileName);
+            var fileName = PdfFileNames.Unique(Path.GetFileName(sourcePath), pdfsFolder, namesInUse);
+            File.Copy(sourcePath, Path.Combine(pdfsFolder, fileName), overwrite: false);
+            return new PdfDocument { Id = Guid.NewGuid(), FileName = fileName };
         }
 
         #endregion

@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -185,10 +186,15 @@ namespace Sheet_Music_App
                 LastModified = DateTime.UtcNow,
             };
 
+            // Each piece gets its own copy of its PDF: if two have PDFs with the same name (or the same PDF), the
+            // second is saved as "Name (1).pdf" and so on, rather than one replacing the other.
+            var namesInUse = new List<string>();
             foreach (var p in Pieces)
             {
                 var piece = new Piece { Title = p.Title ?? string.Empty, Composer = p.Composer ?? string.Empty };
-                var pdf = new PdfDocument { Id = Guid.NewGuid(), FileName = Path.GetFileName(p.PdfPath) };
+                var fileName = PdfFileNames.Unique(Path.GetFileName(p.PdfPath)!, null, namesInUse);
+                namesInUse.Add(fileName);
+                var pdf = new PdfDocument { Id = Guid.NewGuid(), FileName = fileName };
                 piece.Pdfs.Add(pdf);
                 project.Pieces.Add(piece);
             }
@@ -214,7 +220,8 @@ namespace Sheet_Music_App
                     var src = Pieces[i].PdfPath!;
                     var destName = project.Pieces[i].Pdfs[0].FileName;
                     var destPath = Path.Combine(pdfsFolder, destName);
-                    File.Copy(src, destPath, true);
+                    // (The names are all different, and the folder's new, so there's nothing to replace.)
+                    File.Copy(src, destPath, overwrite: false);
                 }
 
                 // Save updated project (in case any metadata changed)

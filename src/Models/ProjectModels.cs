@@ -45,6 +45,11 @@ namespace Sheet_Music_App.Models
         /// or null for all of them.
         /// </summary>
         public string? PageRange { get; set; }
+        /// <summary>
+        /// Where the piece card's preview of the first page shown starts (Adjust preview), as a fraction of the page's
+        /// height from its top, or null for the top.
+        /// </summary>
+        public double? PreviewTop { get; set; }
     }
 
     public class StorageInfo

@@ -29,6 +29,9 @@ namespace Sheet_Music_App.Storage
         /// <summary>The ribbon display option on the project page ("AlwaysShow" or "TabsOnly").</summary>
         public string? RibbonDisplayMode { get; set; }
 
+        /// <summary>How the project page lists the pieces: "Details", or cards (null or "Cards").</summary>
+        public string? PieceView { get; set; }
+
         /// <summary>The settings, loaded from disk the first time they're needed.</summary>
         public static AppSettings Current => _current ??= Load();
 

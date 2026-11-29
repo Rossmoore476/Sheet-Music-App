@@ -242,32 +242,9 @@
                             <Button.Flyout>
                                 <MenuFlyout Placement="BottomEdgeAlignedRight">
                                     <MenuFlyoutItem Text="Delete project" Click="DeleteProjectMenuItem_Click">
-                                        <!-- Red when hovered or pressed, like a piece's Delete (keep the two the same). The
-                                             menu item's template looks these colours up from the item first. -->
+                                        <!-- Red when hovered or pressed, like the pieces' Delete. -->
                                         <MenuFlyoutItem.Resources>
-                                            <ResourceDictionary>
-                                                <ResourceDictionary.ThemeDictionaries>
-                                                    <ResourceDictionary x:Key="Default">
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#C42B1C" />
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
-                                                    </ResourceDictionary>
-                                                    <ResourceDictionary x:Key="Light">
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#C42B1C" />
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
-                                                    </ResourceDictionary>
-                                                    <!-- High contrast keeps the system's highlight colours. -->
-                                                    <ResourceDictionary x:Key="HighContrast">
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                                                    </ResourceDictionary>
-                                                </ResourceDictionary.ThemeDictionaries>
-                                            </ResourceDictionary>
+                                            <ResourceDictionary Source="ms-appx:///DeleteMenuItemResources.xaml" />
                                         </MenuFlyoutItem.Resources>
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE74D;" />
@@ -279,24 +256,44 @@
                     </StackPanel>
                 </Grid>
 
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,20,0,16">
-                    <Button x:Name="ReorderPiecesButton" Click="ReorderPiecesButton_Click" AutomationProperties.Name="Reorder pieces">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="&#xE8CB;" FontSize="16" />
-                            <TextBlock Text="Reorder pieces" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="AddPieceButton" Click="AddPieceButton_Click" AutomationProperties.Name="Add piece">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="&#xE710;" FontSize="16" />
-                            <TextBlock Text="Add piece" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
+                <Grid Margin="0,20,0,16" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <!-- Piece cards and the add card share a layout: the card itself starts 24px down, and the
-                     preview (in the right column) starts at the top, so it stands out above the card's top edge
-                     and ends 10px above its bottom. The preview column takes 2/5 of the width, up to a 320px
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="ReorderPiecesButton" Click="ReorderPiecesButton_Click" AutomationProperties.Name="Reorder pieces">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE8CB;" FontSize="16" />
+                                <TextBlock Text="Reorder pieces" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="AddPieceButton" Click="AddPieceButton_Click" AutomationProperties.Name="Add piece">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE710;" FontSize="16" />
+                                <TextBlock Text="Add piece" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Card view or details view: the checked one is the view shown (ShowPieceView keeps exactly one
+                         checked). The choice is remembered for every project. -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <ToggleButton x:Name="CardViewButton" Click="PieceViewButton_Click"
+                                      AutomationProperties.Name="Card view" ToolTipService.ToolTip="Card view">
+                            <FontIcon Glyph="&#xECA5;" FontSize="16" />
+                        </ToggleButton>
+                        <ToggleButton x:Name="DetailsViewButton" Click="PieceViewButton_Click"
+                                      AutomationProperties.Name="Details view" ToolTipService.ToolTip="Details view">
+                            <FontIcon Glyph="&#xE8FD;" FontSize="16" />
+                        </ToggleButton>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Card view: the piece cards, then the add card. They share a layout: the card itself starts 24px
+                     down, and the preview (in the right column) starts at the top, so it stands out above the card's
+                     top edge and ends 10px above its bottom. The preview column takes 2/5 of the width, up to a 320px
                      preview (2.4:1) plus its 16px margins. -->
                 <ItemsControl x:Name="PiecesItemsControl" IsTabStop="False">
                     <ItemsControl.ItemTemplate>
@@ -315,10 +312,21 @@
                                 <StackPanel Margin="20,36,0,12" VerticalAlignment="Center">
                                     <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}"
                                                TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                    <TextBlock Text="{x:Bind Composer, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                               Visibility="{x:Bind HasComposer, Mode=OneWay}" />
+                                    <!-- The composer, then how many pages the piece shows ("Claude Debussy · 3 pages").
+                                         Left-aligned, the grid is only as wide as they are, but in too little room its star
+                                         column shrinks, so a long composer is cut short before the page count is. -->
+                                    <Grid HorizontalAlignment="Left">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{x:Bind Composer, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                   Visibility="{x:Bind HasComposer, Mode=OneWay}" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind PagesText, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap" />
+                                    </Grid>
                                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
                                         <Button Click="EditPieceButton_Click" CommandParameter="{x:Bind Id}" AutomationProperties.Name="Edit piece">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -337,15 +345,10 @@
                                         <Button x:Name="PieceMoreButton" AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
                                             <FontIcon Glyph="&#xE712;" FontSize="16" />
                                             <Button.Flyout>
-                                                <!-- Opening greys out Trim PDF for a piece without one, and the moves that can't
-                                                     go any further. Each move's Tag says which way it goes. -->
+                                                <!-- Opening greys out Adjust preview and Trim PDF for a piece without a PDF (and Trim
+                                                     PDF for a one-page one), and the moves that can't go any further. Each move's Tag
+                                                     says which way it goes. -->
                                                 <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="PieceMenuFlyout_Opening">
-                                                    <MenuFlyoutItem Text="Trim PDF" Tag="Trim" Click="TrimPdfMenuItem_Click" CommandParameter="{x:Bind Id}">
-                                                        <MenuFlyoutItem.Icon>
-                                                            <FontIcon Glyph="&#xE7A8;" />
-                                                        </MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
-                                                    <MenuFlyoutSeparator />
                                                     <MenuFlyoutItem Text="Move up" Tag="Up" Click="MovePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
                                                         <MenuFlyoutItem.Icon>
                                                             <FontIcon Glyph="&#xE74A;" />
@@ -367,32 +370,21 @@
                                                         </MenuFlyoutItem.Icon>
                                                     </MenuFlyoutItem>
                                                     <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="Adjust preview" Tag="Preview" Click="AdjustPreviewMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE91B;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Trim PDF" Tag="Trim" Click="TrimPdfMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE7A8;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutSeparator />
                                                     <MenuFlyoutItem Text="Delete" Click="DeletePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
-                                                        <!-- Red when hovered or pressed, like the project's Delete (keep the two the same). -->
+                                                        <!-- Red when hovered or pressed. -->
                                                         <MenuFlyoutItem.Resources>
-                                                            <ResourceDictionary>
-                                                                <ResourceDictionary.ThemeDictionaries>
-                                                                    <ResourceDictionary x:Key="Default">
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#C42B1C" />
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
-                                                                    </ResourceDictionary>
-                                                                    <ResourceDictionary x:Key="Light">
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#C42B1C" />
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
-                                                                    </ResourceDictionary>
-                                                                    <!-- High contrast keeps the system's highlight colours. -->
-                                                                    <ResourceDictionary x:Key="HighContrast">
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                                                                        <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                                                                    </ResourceDictionary>
-                                                                </ResourceDictionary.ThemeDictionaries>
-                                                            </ResourceDictionary>
+                                                            <ResourceDictionary Source="ms-appx:///DeleteMenuItemResources.xaml" />
                                                         </MenuFlyoutItem.Resources>
                                                         <MenuFlyoutItem.Icon>
                                                             <FontIcon Glyph="&#xE74D;" />
@@ -422,13 +414,18 @@
                                             </Border.Background>
                                         </Border>
                                     </Grid>
+                                    <!-- On a hidden piece, the Hide piece button's crossed-out eye, unfaded, like the music
+                                         note and the add card's "+". (The button says it's hidden for screen readers.) -->
+                                    <FontIcon Glyph="&#xED1A;" FontSize="28" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                              Visibility="{x:Bind IsHidden, Mode=OneWay}"
+                                              IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                                 </Grid>
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <Grid>
+                <Grid x:Name="AddPieceCard">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="3*" />
                         <ColumnDefinition Width="2*" MaxWidth="352" />
@@ -474,6 +471,127 @@
                         <FontIcon Glyph="&#xE710;" FontSize="28" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                     </Grid>
                 </Grid>
+
+                <!-- Details view: a table with a row for each piece, a bit like File Explorer's details view. The
+                     header and the rows have the same columns (keep them in step; the fixed widths keep them lined
+                     up): an icon, Title, Composer, Pages, and the "..." button. -->
+                <Border x:Name="DetailsViewPanel" Visibility="Collapsed"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                        CornerRadius="{StaticResource OverlayCornerRadius}">
+                    <StackPanel>
+                        <Grid Padding="16,0,8,0" MinHeight="36" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="20" />
+                                <ColumnDefinition Width="3*" />
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="40" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="1" Text="Title" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="Composer" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="3" Text="Pages" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <ItemsControl x:Name="PieceRowsItemsControl" IsTabStop="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:PieceCardViewModel">
+                                    <Grid Padding="16,0,8,0" MinHeight="48" ColumnSpacing="12"
+                                          BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="20" />
+                                            <ColumnDefinition Width="3*" />
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="72" />
+                                            <ColumnDefinition Width="40" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- A music note, or for a hidden piece the crossed-out eye (and its text greyed
+                                             out), as in card view. -->
+                                        <FontIcon Glyph="{x:Bind RowGlyph, Mode=OneWay}" FontSize="16" VerticalAlignment="Center"
+                                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                  AutomationProperties.AccessibilityView="Raw" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind DisplayTitle, Mode=OneWay}" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                   Opacity="{x:Bind RowTextOpacity, Mode=OneWay}" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind Composer, Mode=OneWay}" VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                   Opacity="{x:Bind RowTextOpacity, Mode=OneWay}" />
+                                        <TextBlock Grid.Column="3" Text="{x:Bind PageCountText, Mode=OneWay}" VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                   Opacity="{x:Bind RowTextOpacity, Mode=OneWay}" />
+
+                                        <!-- The card's "..." menu, with its Edit piece and Hide piece buttons too, and
+                                             without Adjust preview (there's no preview here). -->
+                                        <Button x:Name="PieceMoreButton" Grid.Column="4" VerticalAlignment="Center"
+                                                AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
+                                            <FontIcon Glyph="&#xE712;" FontSize="16" />
+                                            <Button.Flyout>
+                                                <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="PieceMenuFlyout_Opening">
+                                                    <MenuFlyoutItem Text="Edit piece" Click="EditPieceButton_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE70F;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="{x:Bind HideButtonText, Mode=OneWay}" Click="HidePieceButton_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="{x:Bind HideButtonGlyph, Mode=OneWay}" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="Move up" Tag="Up" Click="MovePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE74A;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Move down" Tag="Down" Click="MovePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE74B;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Move to top" Tag="Top" Click="MovePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE898;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Move to bottom" Tag="Bottom" Click="MovePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE896;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="Trim PDF" Tag="Trim" Click="TrimPdfMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE7A8;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="Delete" Click="DeletePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Resources>
+                                                            <ResourceDictionary Source="ms-appx:///DeleteMenuItemResources.xaml" />
+                                                        </MenuFlyoutItem.Resources>
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE74D;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock x:Name="NoPiecesText" Visibility="Collapsed" Margin="16,12,16,16"
+                                   Text="No pieces yet. Add one with Add piece."
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </Grid>
     </ScrollViewer>
