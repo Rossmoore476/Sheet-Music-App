@@ -37,8 +37,30 @@ namespace Sheet_Music_App
 
         public bool HasComposer => !string.IsNullOrWhiteSpace(Composer);
 
-        /// <summary>The stored name of the PDF the thumbnail comes from (the piece's first), or null if it has none.</summary>
-        public string? PdfFileName { get; set; }
+        private string? _pdfFileName;
+        /// <summary>
+        /// The stored name of the PDF the thumbnail comes from (the piece's first), or null if it has none (until Add
+        /// PDF gives it one).
+        /// </summary>
+        public string? PdfFileName
+        {
+            get => _pdfFileName;
+            set
+            {
+                _pdfFileName = value;
+                Notify();
+                Notify(nameof(HasPdf));
+                Notify(nameof(NeedsPdf));
+                NotifyPageCount();
+            }
+        }
+
+        /// <summary>
+        /// Whether the piece has a PDF. Without one, the card offers Add PDF in place of Hide piece (and its menu has no
+        /// Trim PDF or Adjust preview).
+        /// </summary>
+        public bool HasPdf => PdfFileName != null;
+        public bool NeedsPdf => PdfFileName == null;
 
         private string? _pageRange;
         /// <summary>That PDF's trimmed page range (the thumbnail is its first page), or null for all pages.</summary>
@@ -61,8 +83,8 @@ namespace Sheet_Music_App
 
         private void NotifyPageCount()
         {
-            Notify(nameof(PagesNote));
-            Notify(nameof(HasPagesNote));
+            Notify(nameof(PreviewBadgeText));
+            Notify(nameof(HasPreviewBadge));
             Notify(nameof(PageCountText));
         }
 
@@ -70,22 +92,22 @@ namespace Sheet_Music_App
         /// How many pages the piece shows: the trimmed count, if its PDF is trimmed. Null without a PDF, until the count
         /// is known, or if the PDF can't be read.
         /// </summary>
-        private int? ShownPageCount =>
+        public int? ShownPageCount =>
             PdfFileName != null && PdfPageCount is > 0 ? PageRanges.PageIndexesToShow(PageRange, PdfPageCount.Value).Count : null;
 
         /// <summary>
-        /// The card's note of how many pages the piece shows (after the composer, behind a page icon): "3 pages", or
-        /// "No PDF" without one. Empty until the count is known, or if the PDF can't be read.
+        /// The badge on the card's preview: "Piece hidden" for a hidden piece, otherwise how many pages it shows ("3
+        /// pages"), or "No PDF" without one. Empty (no badge) until the count is known, or if the PDF can't be read.
         /// </summary>
-        public string PagesNote =>
+        public string PreviewBadgeText =>
+            IsHidden ? "Piece hidden" :
             PdfFileName == null ? "No PDF" :
             ShownPageCount is not int shown ? "" :
             shown == 1 ? "1 page" : $"{shown} pages";
 
-        /// <summary>Whether the card shows <see cref="PagesNote"/> (and its icon).</summary>
-        public bool HasPagesNote => PagesNote.Length > 0;
+        public bool HasPreviewBadge => PreviewBadgeText.Length > 0;
 
-        /// <summary>Details view's Pages column: "3", "No PDF", or empty, as for <see cref="PagesNote"/>.</summary>
+        /// <summary>Details view's Pages column: "3", "No PDF", or empty, as on the badge.</summary>
         public string PageCountText => PdfFileName == null ? "No PDF" : ShownPageCount?.ToString() ?? "";
 
         private bool _isHidden;
@@ -102,6 +124,8 @@ namespace Sheet_Music_App
                 Notify(nameof(PreviewOpacity));
                 Notify(nameof(RowGlyph));
                 Notify(nameof(RowTextOpacity));
+                Notify(nameof(PreviewBadgeText));
+                Notify(nameof(HasPreviewBadge));
             }
         }
 
@@ -148,6 +172,41 @@ namespace Sheet_Music_App
 
         /// <summary>The furthest down the page the frame's top can go, as a fraction of the page's height.</summary>
         public static double MaxTop(double pageWidth, double pageHeight) => 1 - HeightFraction(pageWidth, pageHeight);
+    }
+
+    /// <summary>The Add piece dialog: a title or composer (it needs one of them), and the PDF chosen, if any.</summary>
+    public sealed class AddPieceViewModel : INotifyPropertyChanged
+    {
+        private string _title = "";
+        public string Title
+        {
+            get => _title;
+            set { _title = value; Notify(); Notify(nameof(IsValid)); }
+        }
+
+        private string _composer = "";
+        public string Composer
+        {
+            get => _composer;
+            set { _composer = value; Notify(); Notify(nameof(IsValid)); }
+        }
+
+        private string? _pdfPath;
+        /// <summary>Where the chosen PDF is, or null.</summary>
+        public string? PdfPath
+        {
+            get => _pdfPath;
+            set { _pdfPath = value; Notify(); Notify(nameof(PdfName)); Notify(nameof(ChoosePdfText)); }
+        }
+
+        public string PdfName => PdfPath == null ? "No PDF chosen" : System.IO.Path.GetFileName(PdfPath);
+        public string ChoosePdfText => PdfPath == null ? "Choose PDF" : "Change PDF";
+
+        /// <summary>As when editing a piece, it needs a title or a composer.</summary>
+        public bool IsValid => Title.Trim().Length > 0 || Composer.Trim().Length > 0;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+        private void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 
     /// <summary>The Trim PDF dialog: the pages typed, checked against the PDF as they're typed.</summary>

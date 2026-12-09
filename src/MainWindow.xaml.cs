@@ -316,13 +316,19 @@ namespace Sheet_Music_App
             DispatcherQueue.TryEnqueue(SelectNavItemForPage);
         }
 
-        /// <summary>Asks for the page of a navigation item: "Home", "NewProject", "Settings", or a project's id.</summary>
+        /// <summary>
+        /// Asks for the page of a navigation item: "Home", "NewProject", "Settings", or a project's id. Not if it's
+        /// already showing: clicking the item of the page you're on doesn't reload it (or add it to Back again).
+        /// </summary>
         private void NavigateToItem(string? tag)
         {
             switch (tag)
             {
                 case "Settings":
-                    ContentFrame.Navigate(typeof(SettingsPage));
+                    if (ContentFrame.Content is not SettingsPage)
+                    {
+                        ContentFrame.Navigate(typeof(SettingsPage));
+                    }
                     break;
                 case "NewProject":
                     // Not again while a new project is open: what's been entered would be lost.
@@ -340,7 +346,10 @@ namespace Sheet_Music_App
                     break;
                 default:
                     // Home (and anything else).
-                    ContentFrame.Navigate(typeof(HomePage));
+                    if (ContentFrame.Content is not HomePage)
+                    {
+                        ContentFrame.Navigate(typeof(HomePage));
+                    }
                     break;
             }
         }

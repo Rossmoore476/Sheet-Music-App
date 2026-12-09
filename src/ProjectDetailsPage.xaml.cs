@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -72,6 +74,7 @@ namespace Sheet_Music_App
             // Card view and details view show the same pieces.
             PiecesItemsControl.ItemsSource = _pieceCards;
             PieceRowsItemsControl.ItemsSource = _pieceCards;
+            _pieceCards.CollectionChanged += PieceCards_CollectionChanged;
             ShowPieceView(details: AppSettings.Current.PieceView == DetailsPieceView);
 
             // Clicking off a text box onto something that can't take focus (the page, a card) leaves the focus where it
@@ -83,6 +86,18 @@ namespace Sheet_Music_App
                 box.AddHandler(PointerEnteredEvent, new PointerEventHandler(InlineEditBox_PointerEntered), handledEventsToo: true);
                 box.AddHandler(PointerExitedEvent, new PointerEventHandler(InlineEditBox_PointerExited), handledEventsToo: true);
             }
+
+            // Cancel's red hover: a button's template fades its fill in (a BrushTransition) but changes its border at
+            // once, so the red border showed before the red fill. Change both at once, as the Delete menu items do.
+            CancelNewProjectButton.Loaded += (_, _) =>
+            {
+                CancelNewProjectButton.ApplyTemplate();
+                if (VisualTreeHelper.GetChildrenCount(CancelNewProjectButton) > 0
+                    && VisualTreeHelper.GetChild(CancelNewProjectButton, 0) is ContentPresenter presenter)
+                {
+                    presenter.BackgroundTransition = null;
+                }
+            };
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -181,19 +196,54 @@ namespace Sheet_Music_App
             // An empty description shows the box's placeholder, a prompt to click and add one.
             DescriptionBox.Text = _project.Description;
 
-            var opened = _project.LastOpened is DateTime lastOpened ? "Opened " + FormatDay(lastOpened) : "Not opened yet";
-            CreatedText.Text = "Created " + FormatDay(_project.Created);
-            OpenedText.Text = opened;
+            // Under their labels ("Created", "Last opened").
+            CreatedText.Text = FormatDay(_project.Created);
+            OpenedText.Text = _project.LastOpened is DateTime lastOpened ? FormatDay(lastOpened) : "Not yet";
             // (A new project has no dates yet.)
             DatesPanel.Visibility = IsNewProject ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        /// <summary>"today", "yesterday", or the date, for a time stored in UTC.</summary>
+        // Total length follows the pieces: added, removed, and each one's page count, trimming and hiding.
+        private void PieceCards_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            // (Old before new: a move lists the card in both.)
+            if (e.OldItems != null) foreach (PieceCardViewModel card in e.OldItems) card.PropertyChanged -= PieceCard_PropertyChanged;
+            if (e.NewItems != null) foreach (PieceCardViewModel card in e.NewItems) card.PropertyChanged += PieceCard_PropertyChanged;
+            UpdateTotalLength();
+        }
+
+        private void PieceCard_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(PieceCardViewModel.PdfFileName) or nameof(PieceCardViewModel.PdfPageCount)
+                or nameof(PieceCardViewModel.PageRange) or nameof(PieceCardViewModel.IsHidden))
+            {
+                UpdateTotalLength();
+            }
+        }
+
+        /// <summary>
+        /// Total length, by the dates: how many pages opening the project shows, so not counting pages trimmed off or
+        /// hidden pieces. "Counting…" until every PDF's pages have been counted.
+        /// </summary>
+        private void UpdateTotalLength()
+        {
+            var shown = _pieceCards.Where(c => !c.IsHidden && c.PdfFileName != null).ToList();
+            if (shown.Any(c => c.PdfPageCount == null))
+            {
+                TotalLengthText.Text = "Counting…";
+                return;
+            }
+            // (A PDF that can't be read counts as none.)
+            var total = shown.Sum(c => c.ShownPageCount ?? 0);
+            TotalLengthText.Text = total == 0 ? "No pages" : total == 1 ? "1 page" : $"{total} pages";
+        }
+
+        /// <summary>"Today", "Yesterday", or the date, for a time stored in UTC.</summary>
         private static string FormatDay(DateTime utc)
         {
             var day = utc.ToLocalTime().Date;
-            if (day == DateTime.Today) return "today";
-            if (day == DateTime.Today.AddDays(-1)) return "yesterday";
+            if (day == DateTime.Today) return "Today";
+            if (day == DateTime.Today.AddDays(-1)) return "Yesterday";
             return day.ToString("MMM d, yyyy");
         }
 
@@ -525,31 +575,22 @@ namespace Sheet_Music_App
             card.Thumbnail = (await RenderThumbnailAsync(pdfPath, pdf.PageRange, top)).Image ?? card.Thumbnail;
         }
 
-        /// <summary>Show in folder: opens the project's folder in File Explorer, at the piece's PDF.</summary>
+        /// <summary>Show in folder, in the project's "..." menu: opens the project's folder in File Explorer.</summary>
         private async void ShowInFolderMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            var card = CardFor(sender);
-            if (card == null) return;
             var projectFolder = await GetProjectFolderAsync();
             try
             {
-                if (projectFolder == null) throw new DirectoryNotFoundException("The project's folder couldn't be found.");
-                Process.Start(new ProcessStartInfo("explorer.exe", ShowInFolderArguments(projectFolder, card.PdfFileName)));
+                if (projectFolder == null || !Directory.Exists(projectFolder))
+                {
+                    throw new DirectoryNotFoundException("The project's folder couldn't be found.");
+                }
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{projectFolder}\""));
             }
             catch (Exception ex)
             {
                 await ShowMessageAsync("Couldn't open the folder", $"{projectFolder}\n\n{ex.Message}");
             }
-        }
-
-        /// <summary>
-        /// File Explorer's arguments for Show in folder: the project's pdfs folder with the piece's PDF selected, or the
-        /// project's folder itself if the piece has no PDF (or it's missing).
-        /// </summary>
-        private static string ShowInFolderArguments(string projectFolder, string? pdfFileName)
-        {
-            var pdfPath = pdfFileName == null ? null : Path.Combine(projectFolder, "pdfs", pdfFileName);
-            return pdfPath != null && File.Exists(pdfPath) ? $"/select,\"{pdfPath}\"" : $"\"{projectFolder}\"";
         }
 
         private static async Task<int> GetPageCountAsync(string pdfPath)
@@ -668,36 +709,57 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
-        /// Greys out, in a piece's "..." menu, Adjust preview if the piece has no PDF (or one that can't be read), Trim
-        /// PDF as well if it has only one page, and the moves that would take it past the top or bottom.
+        /// Fits a piece's "..." menu to the piece. Without a PDF it has Add PDF (in details view) in place of Hide piece,
+        /// and no Trim PDF or Adjust preview. Greyed out: Adjust preview if the PDF can't be read, Trim PDF as well if it
+        /// has only one page, and the moves that would take it past the top or bottom.
         /// </summary>
         private void PieceMenuFlyout_Opening(object sender, object e)
         {
             if (sender is not MenuFlyout menu) return;
+            static Visibility ShownIf(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
             foreach (var item in menu.Items.OfType<MenuFlyoutItem>())
             {
                 if (item.Tag is not string tag) continue;
                 var card = FindCard(item.CommandParameter);
-                if (tag == "Trim")
+                var hasPdf = card?.HasPdf == true;
+                switch (tag)
                 {
-                    // Until the thumbnail is in, the page count isn't known; the dialog then finds it.
-                    item.IsEnabled = card?.PdfFileName != null && (card.PdfPageCount == null || card.PdfPageCount > 1);
-                    continue;
+                    case "Trim":
+                        item.Visibility = ShownIf(hasPdf);
+                        // Until the thumbnail is in, the page count isn't known; the dialog then finds it.
+                        item.IsEnabled = hasPdf && (card!.PdfPageCount == null || card.PdfPageCount > 1);
+                        break;
+                    case "Preview":
+                        item.Visibility = ShownIf(hasPdf);
+                        // (A count of 0: the PDF can't be read, so there's no page to show.)
+                        item.IsEnabled = hasPdf && card!.PdfPageCount != 0;
+                        break;
+                    case "Hide":
+                        item.Visibility = ShownIf(hasPdf);
+                        break;
+                    case "AddPdf":
+                        item.Visibility = ShownIf(!hasPdf);
+                        break;
+                    default:
+                        var from = card == null ? -1 : _pieceCards.IndexOf(card);
+                        item.IsEnabled = from >= 0 && MoveTarget(from, tag) != from;
+                        break;
                 }
-                if (tag == "Folder")
+            }
+
+            // A section left with nothing showing loses its separator, so two never meet.
+            var afterSeparator = true;
+            foreach (var entry in menu.Items)
+            {
+                if (entry is MenuFlyoutSeparator separator)
                 {
-                    // A new project has no folder until it's added.
-                    item.Visibility = IsNewProject ? Visibility.Collapsed : Visibility.Visible;
-                    continue;
+                    separator.Visibility = ShownIf(!afterSeparator);
+                    afterSeparator = true;
                 }
-                if (tag == "Preview")
+                else if (entry.Visibility == Visibility.Visible)
                 {
-                    // (A count of 0: the PDF can't be read, so there's no page to show.)
-                    item.IsEnabled = card?.PdfFileName != null && card.PdfPageCount != 0;
-                    continue;
+                    afterSeparator = false;
                 }
-                var from = card == null ? -1 : _pieceCards.IndexOf(card);
-                item.IsEnabled = from >= 0 && MoveTarget(from, tag) != from;
             }
         }
 
@@ -749,59 +811,32 @@ namespace Sheet_Music_App
 
         #region Add piece
 
+        /// <summary>Add piece: laid out as Edit piece, with the PDF too (which can also be added later, with Add PDF).</summary>
         private async void AddPieceButton_Click(object sender, RoutedEventArgs e)
         {
             if (_project == null || _storage == null) return;
 
-            var panel = new StackPanel { Spacing = 8 };
-            var titleBox = new TextBox { PlaceholderText = "Piece Title" };
-            var composerBox = new TextBox { PlaceholderText = "Composer" };
-            var chooseButton = new Button { Content = "Choose PDF" };
-            var fileNameText = new TextBlock { FontSize = 12, Foreground = (SolidColorBrush)Application.Current.Resources["SystemControlForegroundBaseMediumBrush"] };
-
-            string? chosenPath = null;
-
-            chooseButton.Click += async (s, ev) =>
+            var newPiece = new AddPieceViewModel();
+            var content = new ContentControl
             {
-                var picker = new FileOpenPicker();
-                picker.FileTypeFilter.Add(".pdf");
-                picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
-                if (App.AppWindow != null)
-                {
-                    var hwnd = WindowNative.GetWindowHandle(App.AppWindow);
-                    InitializeWithWindow.Initialize(picker, hwnd);
-                }
-                var file = await picker.PickSingleFileAsync();
-                if (file != null)
-                {
-                    chosenPath = file.Path;
-                    chooseButton.Content = "Change PDF";
-                    fileNameText.Text = file.Name;
-                }
+                Content = newPiece,
+                ContentTemplate = (DataTemplate)Resources["AddPieceTemplate"],
+                IsTabStop = false,
             };
+            var dialog = CreateDialog("Add piece", content, "Add", "Cancel");
+            // As when editing a piece, Add waits for a title or a composer.
+            dialog.IsPrimaryButtonEnabled = newPiece.IsValid;
+            newPiece.PropertyChanged += (_, _) => dialog.IsPrimaryButtonEnabled = newPiece.IsValid;
+            // (In case Add is pressed before the property change above has gone through.)
+            dialog.PrimaryButtonClick += (_, args) => args.Cancel = !newPiece.IsValid;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
-            panel.Children.Add(titleBox);
-            panel.Children.Add(composerBox);
-            panel.Children.Add(chooseButton);
-            panel.Children.Add(fileNameText);
-
-            var dlg = CreateDialog("Add Piece", panel, "Add", "Cancel");
-            if (await dlg.ShowAsync() != ContentDialogResult.Primary) return;
-
-            var title = titleBox.Text?.Trim() ?? string.Empty;
-            var composer = composerBox.Text?.Trim() ?? string.Empty;
-            if (string.IsNullOrEmpty(title) && string.IsNullOrEmpty(composer))
-            {
-                await ShowMessageAsync("Sheet Music App", "Please enter a title or composer for the piece.");
-                return;
-            }
-
-            var newPiece = new Piece { Title = title, Composer = composer };
+            var piece = new Piece { Title = newPiece.Title.Trim(), Composer = newPiece.Composer.Trim() };
             try
             {
-                if (!string.IsNullOrEmpty(chosenPath) && File.Exists(chosenPath))
+                if (newPiece.PdfPath is string pdfPath && File.Exists(pdfPath))
                 {
-                    newPiece.Pdfs.Add(IsNewProject ? AddPdfToNewProject(chosenPath) : CopyPdfIntoProject(chosenPath));
+                    piece.Pdfs.Add(IsNewProject ? AddPdfToNewProject(pdfPath) : CopyPdfIntoProject(pdfPath));
                 }
             }
             catch (Exception ex)
@@ -810,11 +845,69 @@ namespace Sheet_Music_App
                 return;
             }
 
-            _project.Pieces.Add(newPiece);
-            _pieceCards.Add(CreateCard(newPiece));
+            _project.Pieces.Add(piece);
+            _pieceCards.Add(CreateCard(piece));
             UpdateCommandStates();
             await SaveProjectAsync();
             _ = LoadThumbnailsAsync();
+        }
+
+        /// <summary>Add piece's Choose PDF (the button's DataContext is the dialog's AddPieceViewModel).</summary>
+        private async void ChooseNewPiecePdfButton_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is AddPieceViewModel newPiece && await PickPdfAsync() is string path)
+            {
+                newPiece.PdfPath = path;
+            }
+        }
+
+        /// <summary>
+        /// Add PDF, on a piece without one (in place of its Hide piece, or in its "..." menu in details view): asks for
+        /// a PDF straight away and gives it to the piece.
+        /// </summary>
+        private async void AddPdfButton_Click(object sender, RoutedEventArgs e)
+        {
+            var card = CardFor(sender);
+            if (card == null || card.HasPdf) return;
+            if (await PickPdfAsync() is string path) await AddPdfToPieceAsync(card, path);
+        }
+
+        private async Task AddPdfToPieceAsync(PieceCardViewModel card, string pdfPath)
+        {
+            var piece = FindPiece(card);
+            if (piece == null) return;
+            PdfDocument pdf;
+            try
+            {
+                pdf = IsNewProject ? AddPdfToNewProject(pdfPath) : CopyPdfIntoProject(pdfPath);
+            }
+            catch (Exception ex)
+            {
+                await ShowMessageAsync("Couldn't add the PDF", "The PDF couldn't be copied into the project: " + ex.Message);
+                return;
+            }
+
+            piece.Pdfs.Add(pdf);
+            // The card swaps Add PDF for Hide piece, and shows the PDF once its preview is rendered.
+            card.PdfFileName = pdf.FileName;
+            UpdateCommandStates();
+            await SaveProjectAsync();
+            _ = LoadThumbnailsAsync();
+        }
+
+        /// <summary>Asks for a PDF with File Explorer's file picker: its path, or null if none was chosen.</summary>
+        private static async Task<string?> PickPdfAsync()
+        {
+            var picker = new FileOpenPicker();
+            picker.FileTypeFilter.Add(".pdf");
+            picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
+            // A desktop app's picker needs its window.
+            if (App.AppWindow != null)
+            {
+                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.AppWindow));
+            }
+            var file = await picker.PickSingleFileAsync();
+            return file?.Path;
         }
 
         /// <summary>
