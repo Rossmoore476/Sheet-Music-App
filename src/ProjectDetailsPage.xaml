@@ -163,14 +163,17 @@
             <DataTemplate x:Key="TrimPdfTemplate" x:DataType="local:TrimPdfViewModel">
                 <StackPanel Spacing="8" Width="360">
                     <TextBlock Text="{x:Bind Intro}" TextWrapping="Wrap" />
-                    <TextBox Header="Pages to show" PlaceholderText="For example, 1-4, 7"
+                    <!-- (No header: the line above says what it's for. Screen readers still get a name.) -->
+                    <TextBox AutomationProperties.Name="Pages to show" PlaceholderText="For example, 1-4, 7"
                              Text="{x:Bind Pages, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Text="{x:Bind Summary, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
-                               Visibility="{x:Bind IsValid, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind Error, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap"
-                               Visibility="{x:Bind HasError, Mode=OneWay}" />
+                    <!-- How many pages they show (or the PDF has), and under it what's wrong with them, if anything. -->
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{x:Bind Summary, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind Error, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap"
+                                   Visibility="{x:Bind HasError, Mode=OneWay}" />
+                    </StackPanel>
                 </StackPanel>
             </DataTemplate>
 
@@ -204,25 +207,6 @@
                 </StackPanel>
             </DataTemplate>
 
-            <!-- A row in the Reorder pieces dialog, with a ≡ drag handle. -->
-            <DataTemplate x:Key="ReorderPieceTemplate" x:DataType="local:PieceCardViewModel">
-                <Grid ColumnSpacing="12" Padding="0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <FontIcon Glyph="&#xE700;" FontSize="16" VerticalAlignment="Center"
-                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{x:Bind DisplayTitle}" Style="{StaticResource BodyStrongTextBlockStyle}"
-                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                        <TextBlock Text="{x:Bind Composer}" Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                   Visibility="{x:Bind HasComposer}" />
-                    </StackPanel>
-                </Grid>
-            </DataTemplate>
         </ResourceDictionary>
     </Page.Resources>
 

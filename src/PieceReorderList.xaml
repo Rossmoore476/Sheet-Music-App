@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reorder pieces' list: the pieces as rows on a fixed track. A row is picked up and dragged straight up or down (it
+     can't leave the track), lifting above the others, which slide aside to show where it will go. Or with the keyboard:
+     Alt+Up and Alt+Down move the focused row. -->
+<UserControl
+    x:Class="Sheet_Music_App.PieceReorderList"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Sheet_Music_App">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <!-- A row's fill on hover and while pressed: in light theme the system's subtle fills hardly show on the
+                 dialog's white, so a little stronger (as the project page's hover fill). Lifted: solid, as it passes
+                 over the other rows. All three themes, so a switch while the app runs keeps them right. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="ReorderRowHoverBrush" Color="#0FFFFFFF" />
+                    <SolidColorBrush x:Key="ReorderRowPressedBrush" Color="#0AFFFFFF" />
+                    <StaticResource x:Key="ReorderRowLiftedBrush" ResourceKey="SolidBackgroundFillColorQuarternaryBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ReorderRowHoverBrush" Color="#0D000000" />
+                    <SolidColorBrush x:Key="ReorderRowPressedBrush" Color="#08000000" />
+                    <StaticResource x:Key="ReorderRowLiftedBrush" ResourceKey="SolidBackgroundFillColorQuarternaryBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="ReorderRowHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="ReorderRowPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="ReorderRowLiftedBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- A piece's row: a card with the ≡ handle, the title and the composer. -->
+            <Style x:Key="ReorderRowStyle" TargetType="local:PieceReorderRow">
+                <Setter Property="IsTabStop" Value="True" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Top" />
+                <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="local:PieceReorderRow">
+                            <Grid x:Name="Card" CornerRadius="{TemplateBinding CornerRadius}" BorderThickness="1"
+                                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                <!-- Hover and pressed fills, over the card's own (which is see-through). -->
+                                <Border x:Name="Fill" CornerRadius="{TemplateBinding CornerRadius}" Background="Transparent">
+                                    <Border.BackgroundTransition>
+                                        <BrushTransition Duration="0:0:0.083" />
+                                    </Border.BackgroundTransition>
+                                </Border>
+                                <Grid Padding="12,0,16,0" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon x:Name="Handle" Glyph="&#xE700;" FontSize="16" VerticalAlignment="Center"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <ContentPresenter Grid.Column="1" VerticalAlignment="Center"
+                                                      Content="{TemplateBinding Content}"
+                                                      ContentTemplate="{TemplateBinding ContentTemplate}" />
+                                </Grid>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fill.Background" Value="{ThemeResource ReorderRowHoverBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fill.Background" Value="{ThemeResource ReorderRowPressedBrush}" />
+                                                <Setter Target="Handle.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <!-- Picked up: solid, with a flyout's stroke, and the handle as while pressed. -->
+                                        <VisualState x:Name="Lifted">
+                                            <VisualState.Setters>
+                                                <Setter Target="Card.Background" Value="{ThemeResource ReorderRowLiftedBrush}" />
+                                                <Setter Target="Card.BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}" />
+                                                <Setter Target="Handle.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <DataTemplate x:Key="ReorderRowContentTemplate" x:DataType="local:PieceCardViewModel">
+                <StackPanel>
+                    <TextBlock Text="{x:Bind DisplayTitle}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock Text="{x:Bind Composer}" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                               Visibility="{x:Bind HasComposer}" />
+                </StackPanel>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled"
+                  HorizontalScrollBarVisibility="Disabled">
+        <!-- The track. The rows are laid out at its top and placed down it (PieceReorderList.Place), so they move
+             without the layout changing. Margin: room for a focused row's focus rectangle. -->
+        <Grid x:Name="Track" Margin="3" VerticalAlignment="Top" TabFocusNavigation="Once"
+              AutomationProperties.Name="Pieces" />
+    </ScrollViewer>
+</UserControl>

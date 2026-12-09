@@ -39,6 +39,10 @@ namespace Sheet_Music_App.Models
     {
         public Guid Id { get; set; } = Guid.NewGuid();
         public string FileName { get; set; } = string.Empty; // stored file name in project folder
+        /// <summary>
+        /// How many pages the PDF has, so the project page can show page counts before it has opened any PDF. 0 when
+        /// not known yet (projects saved before this was kept); the project page fills it in when it renders the preview.
+        /// </summary>
         public int PageCount { get; set; }
         /// <summary>
         /// The pages shown when the project is opened or presented, like "1-4, 7" (see <see cref="PageRanges"/>),

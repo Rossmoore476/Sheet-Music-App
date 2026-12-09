@@ -2,8 +2,8 @@ An unorganized list of future plans.
 
 
 
-* Enhance the "Trim PDF" experience
-* Investigate color contrast on Add piece and Edit piece popups
+* Investigate jump to piece not working when pieces have not been loaded
+* Add settings for navigation options (cards/details, show search bar)
 
 
 

@@ -74,7 +74,10 @@ namespace Sheet_Music_App
         public double PreviewTop { get; set; }
 
         private int? _pdfPageCount;
-        /// <summary>How many pages that PDF has: null until the thumbnail is rendered, and 0 if it can't be read.</summary>
+        /// <summary>
+        /// How many pages that PDF has: from the project's file at first (null if it isn't stored there yet), then as
+        /// counted when the preview is rendered; 0 if it can't be read.
+        /// </summary>
         public int? PdfPageCount
         {
             get => _pdfPageCount;
@@ -218,8 +221,8 @@ namespace Sheet_Music_App
         public TrimPdfViewModel(string pieceTitle, int pageCount, string? pageRange)
         {
             _pageCount = pageCount;
-            Intro = $"Choose which pages of “{pieceTitle}” to show when the project is opened or presented. " +
-                    $"Its PDF has {(pageCount == 1 ? "1 page" : $"{pageCount} pages")}.";
+            // (The PDF's length is in the note under the pages, Summary.)
+            Intro = $"Choose which pages of “{pieceTitle}” to show when the project is open.";
             Pages = pageRange ?? PageRanges.Format(Enumerable.Range(1, pageCount));
         }
 
@@ -240,6 +243,7 @@ namespace Sheet_Music_App
                 Notify(nameof(HasError));
                 Notify(nameof(Error));
                 Notify(nameof(Summary));
+                Notify(nameof(CoversAllPages));
             }
         }
 
@@ -250,25 +254,16 @@ namespace Sheet_Music_App
         public string Error { get; private set; } = "";
         public bool CoversAllPages => IsValid && ParsedPages.Count == _pageCount;
 
+        /// <summary>
+        /// The note under the pages, always there: how many of the PDF's pages they show ("Shows 3 of 10 pages."), or
+        /// while they can't be read, just how many it has, with <see cref="Error"/> under it.
+        /// </summary>
         public string Summary =>
-            !IsValid ? "" :
+            !IsValid ? (_pageCount == 1 ? "1 page total" : $"{_pageCount} pages total") :
             CoversAllPages ? (_pageCount == 1 ? "Shows the PDF's only page." : $"Shows all {_pageCount} pages.") :
-            ParsedPages.Count == 1 ? $"Shows 1 of the {_pageCount} pages." : $"Shows {ParsedPages.Count} of the {_pageCount} pages.";
+            $"Shows {ParsedPages.Count} of {_pageCount} pages.";
 
         public event PropertyChangedEventHandler? PropertyChanged;
         private void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    }
-
-    /// <summary>The Reorder pieces dialog's list, whose rows show a hand cursor, as things to pick up and drag.</summary>
-    public sealed partial class ReorderListView : ListView
-    {
-        protected override DependencyObject GetContainerForItemOverride() => new ReorderListViewItem();
-        protected override bool IsItemItsOwnContainerOverride(object item) => item is ReorderListViewItem;
-    }
-
-    /// <summary>A row of <see cref="ReorderListView"/>. (A cursor can only be set by the element's own class.)</summary>
-    public sealed partial class ReorderListViewItem : ListViewItem
-    {
-        public ReorderListViewItem() => ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.Hand);
     }
 }

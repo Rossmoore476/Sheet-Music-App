@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 using Windows.System;
 
 namespace Sheet_Music_App
@@ -20,8 +21,11 @@ namespace Sheet_Music_App
         // The most room the page takes in the dialog.
         private const double MaxPageWidth = 360;
         private const double MaxPageHeight = 420;
+        // The page's corners and the frame's (as in the XAML).
+        private const double FrameCornerRadius = 7;
 
         // In DIPs, as shown.
+        private readonly double _pageWidth;
         private readonly double _pageHeight;
         private readonly double _frameHeight;
         private double _top;
@@ -38,7 +42,7 @@ namespace Sheet_Music_App
             ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeNorthSouth);
 
             var scale = Math.Min(MaxPageWidth / pageWidth, MaxPageHeight / pageHeight);
-            Root.Width = pageWidth * scale;
+            Root.Width = _pageWidth = pageWidth * scale;
             Root.Height = _pageHeight = pageHeight * scale;
             PageImage.Source = page;
             _frameHeight = PreviewFrame.HeightFraction(pageWidth, pageHeight) * _pageHeight;
@@ -57,13 +61,41 @@ namespace Sheet_Music_App
             var oldPercent = Percent(_top);
             _top = Math.Clamp(top, 0, MaxTop);
             FrameBox.Margin = new Thickness(0, _top, 0, 0);
-            ShadeAbove.Height = _top;
-            ShadeBelow.Height = MaxTop - _top;
+            Shade.Data = ShadeGeometry();
 
             if (FrameworkElementAutomationPeer.FromElement(this) is AutomationPeer peer && oldPercent != Percent(_top))
             {
                 peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldPercent, Percent(_top));
             }
+        }
+
+        /// <summary>
+        /// The dimmed part of the page: all of it but the frame, whose rounded corners are cut out too (two rectangles
+        /// above and below it would leave its corners undimmed). Even-odd, so the frame's shape is a hole.
+        /// </summary>
+        private Geometry ShadeGeometry()
+        {
+            var page = new PathFigure { StartPoint = new Point(0, 0), IsClosed = true };
+            foreach (var corner in new[] { new Point(_pageWidth, 0), new Point(_pageWidth, _pageHeight), new Point(0, _pageHeight) })
+            {
+                page.Segments.Add(new LineSegment { Point = corner });
+            }
+
+            // The frame, clockwise from the end of its top left corner.
+            double left = 0, top = _top, right = _pageWidth, bottom = _top + _frameHeight, r = FrameCornerRadius;
+            var frame = new PathFigure { StartPoint = new Point(left + r, top), IsClosed = true };
+            void Corner(double x, double y) =>
+                frame.Segments.Add(new ArcSegment { Point = new Point(x, y), Size = new Size(r, r), SweepDirection = SweepDirection.Clockwise });
+            frame.Segments.Add(new LineSegment { Point = new Point(right - r, top) });
+            Corner(right, top + r);
+            frame.Segments.Add(new LineSegment { Point = new Point(right, bottom - r) });
+            Corner(right - r, bottom);
+            frame.Segments.Add(new LineSegment { Point = new Point(left + r, bottom) });
+            Corner(left, bottom - r);
+            frame.Segments.Add(new LineSegment { Point = new Point(left, top + r) });
+            Corner(left + r, top);
+
+            return new PathGeometry { FillRule = FillRule.EvenOdd, Figures = { page, frame } };
         }
 
         // For screen readers: how far down the page the frame starts, in percent.

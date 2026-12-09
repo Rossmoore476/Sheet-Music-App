@@ -263,7 +263,7 @@ namespace Sheet_Music_App
                 var card = CreateCard(piece);
                 if (previous.TryGetValue(piece.Id, out var old) && old.PdfFileName == card.PdfFileName)
                 {
-                    card.PdfPageCount = old.PdfPageCount;
+                    card.PdfPageCount ??= old.PdfPageCount;
                     if (old.PageRange == card.PageRange && old.PreviewTop == card.PreviewTop) card.Thumbnail = old.Thumbnail;
                 }
                 _pieceCards.Add(card);
@@ -280,8 +280,23 @@ namespace Sheet_Music_App
             PdfFileName = piece.Pdfs?.FirstOrDefault()?.FileName,
             PageRange = piece.Pdfs?.FirstOrDefault()?.PageRange,
             PreviewTop = piece.Pdfs?.FirstOrDefault()?.PreviewTop ?? 0,
+            // The stored count, so the badge, Pages column and Total length show straight away (0: not stored yet).
+            PdfPageCount = piece.Pdfs?.FirstOrDefault()?.PageCount is int count and > 0 ? count : null,
             IsHidden = piece.IsHidden,
         };
+
+        /// <summary>
+        /// Gives a card the page count of its PDF as just counted, and stores it in the project if it's new or the PDF
+        /// has changed. Whether the project needs saving.
+        /// </summary>
+        private bool RecordPageCount(PieceCardViewModel card, int pageCount)
+        {
+            card.PdfPageCount = pageCount;
+            var pdf = FindPiece(card)?.Pdfs?.FirstOrDefault();
+            if (pdf == null || pdf.FileName != card.PdfFileName || pdf.PageCount == pageCount) return false;
+            pdf.PageCount = pageCount;
+            return true;
+        }
 
         private PieceCardViewModel? FindCard(object? commandParameter) =>
             commandParameter is Guid id ? _pieceCards.FirstOrDefault(c => c.Id == id) : null;
@@ -354,19 +369,26 @@ namespace Sheet_Music_App
             }
         }
 
-        /// <summary>Renders the thumbnails the cards don't have yet, one at a time.</summary>
+        /// <summary>
+        /// Renders the thumbnails the cards don't have yet, one at a time. Each PDF's pages are counted as it's open, and
+        /// a count that wasn't stored yet (or has changed, if the PDF was replaced) is saved once they're all done.
+        /// </summary>
         private async Task LoadThumbnailsAsync()
         {
             var generation = ++_thumbnailGeneration;
             var pdfPathOf = await GetPdfLocatorAsync();
             if (pdfPathOf == null) return;
 
+            var countsChanged = false;
             foreach (var card in _pieceCards.ToList())
             {
-                if (generation != _thumbnailGeneration) return;
+                if (generation != _thumbnailGeneration) break;
                 if (card.Thumbnail != null || card.PdfFileName == null) continue;
-                (card.Thumbnail, card.PdfPageCount) = await RenderThumbnailAsync(pdfPathOf(card.PdfFileName), card.PageRange, card.PreviewTop);
+                var (thumbnail, pageCount) = await RenderThumbnailAsync(pdfPathOf(card.PdfFileName), card.PageRange, card.PreviewTop);
+                card.Thumbnail = thumbnail;
+                countsChanged |= RecordPageCount(card, pageCount);
             }
+            if (countsChanged) await SaveProjectAsync();
         }
 
         /// <summary>
@@ -475,7 +497,7 @@ namespace Sheet_Music_App
 
             var pdfPath = (await GetPdfLocatorAsync())?.Invoke(pdf.FileName);
             var pageCount = pdfPath == null ? 0 : await GetPageCountAsync(pdfPath);
-            card.PdfPageCount = pageCount;
+            if (RecordPageCount(card, pageCount)) await SaveProjectAsync();
             if (pdfPath == null || pageCount == 0)
             {
                 await ShowMessageAsync("Couldn't trim the PDF", $"The PDF of “{card.DisplayTitle}” couldn't be read.");
@@ -643,30 +665,8 @@ namespace Sheet_Music_App
         {
             if (_project == null || _pieceCards.Count < 2) return;
 
-            // A copy, so Cancel leaves the page's order alone.
-            var order = new ObservableCollection<PieceCardViewModel>(_pieceCards);
-            // (Its rows show a hand cursor.)
-            var list = new ReorderListView
-            {
-                ItemsSource = order,
-                ItemTemplate = (DataTemplate)Resources["ReorderPieceTemplate"],
-                SelectionMode = ListViewSelectionMode.None,
-                // Nothing happens on a click, but without it (and with no selection) the rows show no hover.
-                IsItemClickEnabled = true,
-                CanDragItems = true,
-                CanReorderItems = true,
-                AllowDrop = true,
-                MaxHeight = 400,
-            };
-            // The rows' hover fill is faint in light theme, as the name's and description's was, so use the same
-            // fill as those. (High contrast keeps the list's own.) The dialog takes the page's theme, so it's fixed.
-            if (!new AccessibilitySettings().HighContrast
-                && Resources.ThemeDictionaries.TryGetValue(ActualTheme == ElementTheme.Light ? "Light" : "Default", out var themeResources)
-                && themeResources is ResourceDictionary themeDictionary
-                && themeDictionary.TryGetValue("InlineEditHoverBrush", out var hoverBrush))
-            {
-                list.Resources["ListViewItemBackgroundPointerOver"] = hoverBrush;
-            }
+            // Its own order, so Cancel leaves the page's alone.
+            var list = new PieceReorderList(_pieceCards) { MaxHeight = 400 };
             var hint = new TextBlock
             {
                 Text = "Drag the pieces up or down to change their order.",
@@ -676,7 +676,7 @@ namespace Sheet_Music_App
             var dialog = CreateDialog("Reorder pieces", new StackPanel { MinWidth = 320, Children = { hint, list } }, "Save", "Cancel");
 
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-            await ApplyPieceOrderAsync(order.Select(c => c.Id).ToList());
+            await ApplyPieceOrderAsync(list.Order.Select(c => c.Id).ToList());
         }
 
         /// <summary>Puts the pieces (and their cards) in the given order and saves it.</summary>
@@ -836,7 +836,7 @@ namespace Sheet_Music_App
             {
                 if (newPiece.PdfPath is string pdfPath && File.Exists(pdfPath))
                 {
-                    piece.Pdfs.Add(IsNewProject ? AddPdfToNewProject(pdfPath) : CopyPdfIntoProject(pdfPath));
+                    piece.Pdfs.Add(await AddPdfAsync(pdfPath));
                 }
             }
             catch (Exception ex)
@@ -879,7 +879,7 @@ namespace Sheet_Music_App
             PdfDocument pdf;
             try
             {
-                pdf = IsNewProject ? AddPdfToNewProject(pdfPath) : CopyPdfIntoProject(pdfPath);
+                pdf = await AddPdfAsync(pdfPath);
             }
             catch (Exception ex)
             {
@@ -888,7 +888,8 @@ namespace Sheet_Music_App
             }
 
             piece.Pdfs.Add(pdf);
-            // The card swaps Add PDF for Hide piece, and shows the PDF once its preview is rendered.
+            // The card swaps Add PDF for Hide piece and shows the page count now, and the PDF once its preview is rendered.
+            card.PdfPageCount = pdf.PageCount > 0 ? pdf.PageCount : null;
             card.PdfFileName = pdf.FileName;
             UpdateCommandStates();
             await SaveProjectAsync();
@@ -908,6 +909,18 @@ namespace Sheet_Music_App
             }
             var file = await picker.PickSingleFileAsync();
             return file?.Path;
+        }
+
+        /// <summary>
+        /// A chosen PDF, for a piece: copied into the project (or for a new project, noted until it's added), with its
+        /// pages counted, so its card shows them before its preview is in.
+        /// </summary>
+        private async Task<PdfDocument> AddPdfAsync(string sourcePath)
+        {
+            var pdf = IsNewProject ? AddPdfToNewProject(sourcePath) : CopyPdfIntoProject(sourcePath);
+            // (The copy is counted, not the original: reading a PDF holds it open for a while.)
+            if ((await GetPdfLocatorAsync())?.Invoke(pdf.FileName) is string path) pdf.PageCount = await GetPageCountAsync(path);
+            return pdf;
         }
 
         /// <summary>

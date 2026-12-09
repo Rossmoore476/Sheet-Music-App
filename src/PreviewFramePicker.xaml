@@ -10,18 +10,19 @@
     AutomationProperties.Name="Preview position"
     AutomationProperties.HelpText="Use the up and down arrow keys to move the preview down or up the page.">
 
-    <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+    <!-- Rounded like the dialog's other surfaces; the page inside is rounded to the border's inner edge (7 = 8 less
+         the border), and the frame to the page's, so at the top or bottom of the page their corners meet. -->
+    <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
         <!-- Sheet music is printed on white whatever the app theme. TranslateY: a touch drag moves the frame rather
              than scrolling the dialog. -->
-        <Grid x:Name="Root" Background="White" ManipulationMode="TranslateY"
+        <Grid x:Name="Root" Background="White" CornerRadius="7" ManipulationMode="TranslateY"
               PointerPressed="Root_PointerPressed" PointerMoved="Root_PointerMoved"
               PointerReleased="Root_PointerReleased" PointerCanceled="Root_PointerReleased"
               PointerCaptureLost="Root_PointerReleased">
             <Image x:Name="PageImage" Stretch="Fill" />
-            <!-- The page outside the frame, dimmed. -->
-            <Rectangle x:Name="ShadeAbove" VerticalAlignment="Top" Fill="#73000000" />
-            <Rectangle x:Name="ShadeBelow" VerticalAlignment="Bottom" Fill="#73000000" />
-            <Border x:Name="FrameBox" VerticalAlignment="Top" BorderThickness="2" CornerRadius="3"
+            <!-- The page outside the frame, dimmed: the page with the frame's rounded shape cut out (MoveFrame). -->
+            <Path x:Name="Shade" Fill="#73000000" />
+            <Border x:Name="FrameBox" VerticalAlignment="Top" BorderThickness="2" CornerRadius="7"
                     BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" />
         </Grid>
     </Border>
