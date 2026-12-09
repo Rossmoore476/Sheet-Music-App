@@ -69,8 +69,8 @@ namespace Sheet_Music_App
 
         private void CreateNewProjectButton_Click(object sender, RoutedEventArgs e)
         {
-            // Navigate to NewProjectPage using this page's Frame
-            this.Frame?.Navigate(typeof(NewProjectPage));
+            // The project page, making a new project
+            this.Frame?.Navigate(typeof(ProjectDetailsPage), ProjectDetailsPage.NewProjectParameter);
         }
 
         private void EditProjectButton_Click(object sender, RoutedEventArgs e)

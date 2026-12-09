@@ -223,8 +223,24 @@
                                  AutomationProperties.Name="Project description"
                                  PreviewKeyDown="DescriptionBox_PreviewKeyDown" LostFocus="DescriptionBox_LostFocus" />
 
-                        <TextBlock x:Name="DatesText" Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                        <!-- When the project was made and last opened, each behind an icon (a calendar, a clock), a
+                             gap apart. -->
+                        <StackPanel x:Name="DatesPanel" Orientation="Horizontal" Spacing="16" Margin="0,4,0,0">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE787;" FontSize="12" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                          AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock x:Name="CreatedText" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE823;" FontSize="12" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                          AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock x:Name="OpenedText" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="0,4,0,0">
@@ -244,7 +260,7 @@
                                     <MenuFlyoutItem Text="Delete project" Click="DeleteProjectMenuItem_Click">
                                         <!-- Red when hovered or pressed, like the pieces' Delete. -->
                                         <MenuFlyoutItem.Resources>
-                                            <ResourceDictionary Source="ms-appx:///DeleteMenuItemResources.xaml" />
+                                            <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
                                         </MenuFlyoutItem.Resources>
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE74D;" />
@@ -252,6 +268,27 @@
                                     </MenuFlyoutItem>
                                 </MenuFlyout>
                             </Button.Flyout>
+                        </Button>
+
+                        <!-- A new project's commands, in place of Open project and its "..." (StartNewProject). Add
+                             project is greyed out until the project has a name. -->
+                        <Button x:Name="AddProjectButton" Style="{StaticResource AccentButtonStyle}" Click="AddProjectButton_Click"
+                                Visibility="Collapsed" IsEnabled="False" AutomationProperties.Name="Add project">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE710;" FontSize="16" />
+                                <TextBlock Text="Add project" />
+                            </StackPanel>
+                        </Button>
+                        <!-- Red when hovered or pressed, like Delete. -->
+                        <Button x:Name="CancelNewProjectButton" Click="CancelNewProjectButton_Click"
+                                Visibility="Collapsed" AutomationProperties.Name="Cancel">
+                            <Button.Resources>
+                                <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
+                            </Button.Resources>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE711;" FontSize="16" />
+                                <TextBlock Text="Cancel" />
+                            </StackPanel>
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -312,20 +349,28 @@
                                 <StackPanel Margin="20,36,0,12" VerticalAlignment="Center">
                                     <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}"
                                                TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                    <!-- The composer, then how many pages the piece shows ("Claude Debussy · 3 pages").
+                                    <!-- The composer, then how many pages the piece shows behind a page icon, a gap apart.
                                          Left-aligned, the grid is only as wide as they are, but in too little room its star
-                                         column shrinks, so a long composer is cut short before the page count is. -->
-                                    <Grid HorizontalAlignment="Left">
+                                         column shrinks, so a long composer is cut short before the page count is. (Its
+                                         minimum height keeps the line while the count loads on a piece with no composer.) -->
+                                    <Grid HorizontalAlignment="Left" MinHeight="20">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
+                                        <!-- (The margin is the gap; collapsed, it takes no room.) -->
                                         <TextBlock Text="{x:Bind Composer, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,16,0"
                                                    TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                                    Visibility="{x:Bind HasComposer, Mode=OneWay}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind PagesText, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                                    Visibility="{x:Bind HasPagesNote, Mode=OneWay}">
+                                            <FontIcon Glyph="&#xE8A5;" FontSize="14" VerticalAlignment="Center"
+                                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                      AutomationProperties.AccessibilityView="Raw" />
+                                            <TextBlock Text="{x:Bind PagesNote, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap" />
+                                        </StackPanel>
                                     </Grid>
                                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
                                         <Button Click="EditPieceButton_Click" CommandParameter="{x:Bind Id}" AutomationProperties.Name="Edit piece">
@@ -380,11 +425,16 @@
                                                             <FontIcon Glyph="&#xE7A8;" />
                                                         </MenuFlyoutItem.Icon>
                                                     </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Show in folder" Tag="Folder" Click="ShowInFolderMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE838;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
                                                     <MenuFlyoutSeparator />
                                                     <MenuFlyoutItem Text="Delete" Click="DeletePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
                                                         <!-- Red when hovered or pressed. -->
                                                         <MenuFlyoutItem.Resources>
-                                                            <ResourceDictionary Source="ms-appx:///DeleteMenuItemResources.xaml" />
+                                                            <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
                                                         </MenuFlyoutItem.Resources>
                                                         <MenuFlyoutItem.Icon>
                                                             <FontIcon Glyph="&#xE74D;" />
@@ -526,24 +576,13 @@
                                                    TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                                    Opacity="{x:Bind RowTextOpacity, Mode=OneWay}" />
 
-                                        <!-- The card's "..." menu, with its Edit piece and Hide piece buttons too, and
-                                             without Adjust preview (there's no preview here). -->
+                                        <!-- The card's "..." menu, with its Edit piece and Hide piece buttons too (after the
+                                             moves), and without Adjust preview (there's no preview here). -->
                                         <Button x:Name="PieceMoreButton" Grid.Column="4" VerticalAlignment="Center"
                                                 AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
                                             <FontIcon Glyph="&#xE712;" FontSize="16" />
                                             <Button.Flyout>
                                                 <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="PieceMenuFlyout_Opening">
-                                                    <MenuFlyoutItem Text="Edit piece" Click="EditPieceButton_Click" CommandParameter="{x:Bind Id}">
-                                                        <MenuFlyoutItem.Icon>
-                                                            <FontIcon Glyph="&#xE70F;" />
-                                                        </MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
-                                                    <MenuFlyoutItem Text="{x:Bind HideButtonText, Mode=OneWay}" Click="HidePieceButton_Click" CommandParameter="{x:Bind Id}">
-                                                        <MenuFlyoutItem.Icon>
-                                                            <FontIcon Glyph="{x:Bind HideButtonGlyph, Mode=OneWay}" />
-                                                        </MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
-                                                    <MenuFlyoutSeparator />
                                                     <MenuFlyoutItem Text="Move up" Tag="Up" Click="MovePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
                                                         <MenuFlyoutItem.Icon>
                                                             <FontIcon Glyph="&#xE74A;" />
@@ -565,15 +604,30 @@
                                                         </MenuFlyoutItem.Icon>
                                                     </MenuFlyoutItem>
                                                     <MenuFlyoutSeparator />
+                                                    <MenuFlyoutItem Text="Edit piece" Click="EditPieceButton_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE70F;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="{x:Bind HideButtonText, Mode=OneWay}" Click="HidePieceButton_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="{x:Bind HideButtonGlyph, Mode=OneWay}" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
                                                     <MenuFlyoutItem Text="Trim PDF" Tag="Trim" Click="TrimPdfMenuItem_Click" CommandParameter="{x:Bind Id}">
                                                         <MenuFlyoutItem.Icon>
                                                             <FontIcon Glyph="&#xE7A8;" />
                                                         </MenuFlyoutItem.Icon>
                                                     </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Show in folder" Tag="Folder" Click="ShowInFolderMenuItem_Click" CommandParameter="{x:Bind Id}">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE838;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
                                                     <MenuFlyoutSeparator />
                                                     <MenuFlyoutItem Text="Delete" Click="DeletePieceMenuItem_Click" CommandParameter="{x:Bind Id}">
                                                         <MenuFlyoutItem.Resources>
-                                                            <ResourceDictionary Source="ms-appx:///DeleteMenuItemResources.xaml" />
+                                                            <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
                                                         </MenuFlyoutItem.Resources>
                                                         <MenuFlyoutItem.Icon>
                                                             <FontIcon Glyph="&#xE74D;" />

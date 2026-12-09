@@ -32,8 +32,6 @@ namespace Sheet_Music_App
         // kept Category types for potential template use; project nav items are populated dynamically
         private Sheet_Music_App.Storage.LocalFolderStorage? _navStorage;
         public static new MainWindow? Current { get; private set; }
-        // track last committed selected item so we can revert UI selection when navigation is cancelled
-        private object? _lastSelectedItem;
         // currently displayed project id (Tag) when ProjectDetailsPage is shown
         private string? _currentProjectId;
 
@@ -57,8 +55,6 @@ namespace Sheet_Music_App
             // Wire up back handling and navigation tracking so the back button works between pages
             nvSample.BackRequested += NvSample_BackRequested;
             ContentFrame.Navigated += ContentFrame_Navigated;
-            // remember initial selection
-            _lastSelectedItem = nvSample.SelectedItem;
             // initial page selection will be handled after nav items are populated
         }
 
@@ -66,8 +62,6 @@ namespace Sheet_Music_App
         public void ShowProjectFullscreen(string projectId)
         {
             if (string.IsNullOrEmpty(projectId)) return;
-            // remember last selected item
-            _lastSelectedItem = nvSample.SelectedItem;
             _currentProjectId = projectId;
             // Hide the navigation behind the overlay, rather than covering it, so the project page's
             // header shows the window's Mica.
@@ -85,23 +79,8 @@ namespace Sheet_Music_App
             FullscreenFrame.Content = null;
             nvSample.Visibility = Visibility.Visible;
 
-            // restore selection to currently viewed project if set, otherwise restore last selected
-            if (!string.IsNullOrEmpty(_currentProjectId))
-            {
-                foreach (var mi in nvSample.MenuItems)
-                {
-                    if (mi is NavigationViewItem nvi && nvi.Tag is string tag && tag == _currentProjectId)
-                    {
-                        nvSample.SelectedItem = nvi;
-                        _lastSelectedItem = nvSample.SelectedItem;
-                        break;
-                    }
-                }
-            }
-            else if (_lastSelectedItem != null)
-            {
-                try { nvSample.SelectedItem = _lastSelectedItem; } catch { }
-            }
+            // The selection of the page under the overlay.
+            SelectNavItemForPage();
 
             // The project page under the overlay shows when the project was last opened, which opening it just changed.
             if (ContentFrame.Content is ProjectDetailsPage details)
@@ -111,7 +90,8 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
-        /// Takes a deleted project's page out of the back and forward history, so Back can't return to it.
+        /// Takes a deleted project's page out of the back and forward history, so Back can't return to it. (Or, with
+        /// <see cref="ProjectDetailsPage.NewProjectParameter"/>, a new project's page.)
         /// </summary>
         public void RemoveProjectFromHistory(string projectId)
         {
@@ -263,7 +243,7 @@ namespace Sheet_Music_App
                 if (!suppressNavigation)
                 {
                     nvSample.SelectedItem = NewProjectNavItem;
-                    ContentFrame.Navigate(typeof(NewProjectPage));
+                    ContentFrame.Navigate(typeof(ProjectDetailsPage), ProjectDetailsPage.NewProjectParameter);
                     SetWindowTitle("New Project - Sheet Music App");
                 }
                 return;
@@ -288,21 +268,11 @@ namespace Sheet_Music_App
                 nvSample.MenuItems.Insert(insertIndex++, navItem);
             }
 
-            // If caller suppressed navigation (refresh only), try to preserve the current project selection
+            // If caller suppressed navigation (refresh only), select the showing page's item again (a project's
+            // item has just been replaced)
             if (suppressNavigation)
             {
-                if (!string.IsNullOrEmpty(_currentProjectId))
-                {
-                    foreach (var mi in nvSample.MenuItems)
-                    {
-                        if (mi is NavigationViewItem nvi && nvi.Tag is string tag && tag == _currentProjectId)
-                        {
-                            nvSample.SelectedItem = nvi;
-                            _lastSelectedItem = nvSample.SelectedItem;
-                            break;
-                        }
-                    }
-                }
+                SelectNavItemForPage();
             }
             else
             {
@@ -331,70 +301,71 @@ namespace Sheet_Music_App
             return nvSample.PaneDisplayMode;
         }
 
+        // The navigation pane's selection (and the window's title) follow the page that's showing, not the click: a
+        // click only asks for a page, which may not come (a new project's page asks first whether to discard it, and
+        // stays if told to). ContentFrame_Navigated selects the item of each page shown, Settings included, and after
+        // a click SelectNavItemForPage puts the selection back if the page didn't change.
+
         private void NvSample_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
         {
-            if (args.IsSettingsInvoked)
-            {
-                // navigate to SettingsPage when the Settings item is invoked
-                ContentFrame.Navigate(typeof(SettingsPage));
-                SetWindowTitle("Settings - Sheet Music App");
-                return;
-            }
+            NavigateToItem(args.IsSettingsInvoked ? "Settings" : args.InvokedItemContainer?.Tag as string);
 
-            // handle other item invocations by Tag
-            // revert visual selection to last committed item so pages can cancel navigation without leaving the UI selected
-            try
-            {
-                if (_lastSelectedItem != null)
-                {
-                    nvSample.SelectedItem = _lastSelectedItem;
-                }
-            }
-            catch { }
-
-            if (args.InvokedItemContainer?.Tag is string tag)
-            {
-                if (tag == "Home")
-                {
-                    ContentFrame.Navigate(typeof(HomePage));
-                    SetWindowTitle("Home - Sheet Music App");
-                    return;
-                }
-
-                if (tag == "NewProject")
-                {
-                    // If we're already on the NewProjectPage, do nothing to avoid resetting the form
-                    if (ContentFrame.Content is NewProjectPage)
-                    {
-                        return;
-                    }
-                    ContentFrame.Navigate(typeof(NewProjectPage));
-                    SetWindowTitle("New Project - Sheet Music App");
-                    return;
-                }
-
-                // If a project item was clicked, navigate to ProjectDetailsPage using the project id stored in Tag
-                if (Guid.TryParse(tag, out var projectId))
-                {
-                    // If already viewing this project's details, do nothing
-                    if (ContentFrame.Content is ProjectDetailsPage && _currentProjectId != null && _currentProjectId == tag)
-                    {
-                        return;
-                    }
-
-                    ContentFrame.Navigate(typeof(ProjectDetailsPage), tag);
-                    // Optionally set the title to the project's name if we can resolve it later; use Id for now
-                    SetWindowTitle("Project - Sheet Music App");
-                    return;
-                }
-
-                // fallback: navigate to Home
-                ContentFrame.Navigate(typeof(HomePage));
-                SetWindowTitle("Home - Sheet Music App");
-            }
-
-            // no navigation for TreeView items (they are shown inside the Categories nav item)
+            // NavigationView selects the clicked item once this handler returns, so the selection is put right after
+            // that. (Changing it in here made NavigationView select the clicked item anyway, and raise ItemInvoked a
+            // second time.)
+            DispatcherQueue.TryEnqueue(SelectNavItemForPage);
         }
+
+        /// <summary>Asks for the page of a navigation item: "Home", "NewProject", "Settings", or a project's id.</summary>
+        private void NavigateToItem(string? tag)
+        {
+            switch (tag)
+            {
+                case "Settings":
+                    ContentFrame.Navigate(typeof(SettingsPage));
+                    break;
+                case "NewProject":
+                    // Not again while a new project is open: what's been entered would be lost.
+                    if (ContentFrame.Content is not ProjectDetailsPage { IsNewProject: true })
+                    {
+                        ContentFrame.Navigate(typeof(ProjectDetailsPage), ProjectDetailsPage.NewProjectParameter);
+                    }
+                    break;
+                case string id when Guid.TryParse(id, out _):
+                    // Not again while it's showing.
+                    if (!(ContentFrame.Content is ProjectDetailsPage { IsNewProject: false } && _currentProjectId == id))
+                    {
+                        ContentFrame.Navigate(typeof(ProjectDetailsPage), id);
+                    }
+                    break;
+                default:
+                    // Home (and anything else).
+                    ContentFrame.Navigate(typeof(HomePage));
+                    break;
+            }
+        }
+
+        // The page showing, as ContentFrame_Navigated last saw it.
+        private Type? _shownPageType;
+        private object? _shownPageParameter;
+
+        /// <summary>Selects the navigation item of the page that's showing: Home, New Project, a project's, or Settings.</summary>
+        private void SelectNavItemForPage()
+        {
+            object? item =
+                _shownPageType == typeof(HomePage) ? HomeNavItem :
+                _shownPageType == typeof(SettingsPage) ? nvSample.SettingsItem :
+                _shownPageType == typeof(ProjectDetailsPage) && _shownPageParameter as string == ProjectDetailsPage.NewProjectParameter ? NewProjectNavItem :
+                _shownPageType == typeof(ProjectDetailsPage) ? FindProjectNavItem(_currentProjectId) :
+                null;
+            if (item != null && !ReferenceEquals(nvSample.SelectedItem, item))
+            {
+                nvSample.SelectedItem = item;
+            }
+        }
+
+        private NavigationViewItem? FindProjectNavItem(string? projectId) =>
+            projectId == null ? null : nvSample.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag as string == projectId);
 
         // model and selector types moved to namespace scope so XAML can reference them as `local:Category` etc.
 
@@ -409,45 +380,26 @@ namespace Sheet_Music_App
         private void ContentFrame_Navigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
         {
             nvSample.IsBackEnabled = ContentFrame.CanGoBack;
+            // A new project that's been left was either added (and has its own page now) or discarded, so there's no
+            // going back to it. (This also updates the Back button.)
+            RemoveProjectFromHistory(ProjectDetailsPage.NewProjectParameter);
 
-            var sourcePageType = e.SourcePageType;
-            if (sourcePageType == typeof(HomePage))
-            {
-                nvSample.SelectedItem = HomeNavItem;
-                _lastSelectedItem = nvSample.SelectedItem;
-                _currentProjectId = null;
-            }
-            else if (sourcePageType == typeof(NewProjectPage))
-            {
-                nvSample.SelectedItem = NewProjectNavItem;
-                _lastSelectedItem = nvSample.SelectedItem;
-                _currentProjectId = null;
-            }
-            else if (sourcePageType == typeof(SettingsPage))
-            {
-                // No project is being viewed, so refreshing the project list (after the save location
-                // changes) mustn't select one.
-                _currentProjectId = null;
-            }
-            else if (sourcePageType == typeof(ProjectDetailsPage))
-            {
-                // Try to select the nav item corresponding to the project id passed as parameter
-                if (e.Parameter is string idStr)
-                {
-                    // Find the navigation view item with Tag == idStr
-                    foreach (var mi in nvSample.MenuItems)
-                    {
-                        if (mi is NavigationViewItem nvi && nvi.Tag is string tag && tag == idStr)
-                        {
-                            nvSample.SelectedItem = nvi;
-                            _lastSelectedItem = nvSample.SelectedItem;
-                            _currentProjectId = idStr;
-                            SetWindowTitle((nvi.Content?.ToString() ?? "Project") + " - Sheet Music App");
-                        return;
-                        }
-                    }
-                }
-            }
+            // The project being viewed, if any. (Not on other pages: refreshing the project list, after the save
+            // location changes say, mustn't select one.)
+            _shownPageType = e.SourcePageType;
+            _shownPageParameter = e.Parameter;
+            _currentProjectId = e.SourcePageType == typeof(ProjectDetailsPage) && e.Parameter is string id && Guid.TryParse(id, out _)
+                ? id
+                : null;
+
+            // The pane and the title follow the page, however it was reached (a click, Back, Forward, or code).
+            SelectNavItemForPage();
+            var title =
+                _shownPageType == typeof(HomePage) ? "Home" :
+                _shownPageType == typeof(SettingsPage) ? "Settings" :
+                _shownPageParameter as string == ProjectDetailsPage.NewProjectParameter ? "New Project" :
+                FindProjectNavItem(_currentProjectId)?.Content?.ToString() ?? "Project";
+            SetWindowTitle(title + " - Sheet Music App");
         }
 
 

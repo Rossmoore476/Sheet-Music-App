@@ -32,7 +32,7 @@ namespace Sheet_Music_App
         public string Composer
         {
             get => _composer;
-            set { _composer = value; Notify(); Notify(nameof(HasComposer)); Notify(nameof(PagesText)); }
+            set { _composer = value; Notify(); Notify(nameof(HasComposer)); }
         }
 
         public bool HasComposer => !string.IsNullOrWhiteSpace(Composer);
@@ -45,7 +45,7 @@ namespace Sheet_Music_App
         public string? PageRange
         {
             get => _pageRange;
-            set { _pageRange = value; Notify(); Notify(nameof(PagesText)); Notify(nameof(PageCountText)); }
+            set { _pageRange = value; Notify(); NotifyPageCount(); }
         }
 
         /// <summary>Where the preview starts down the page (see <see cref="PdfDocument.PreviewTop"/>); 0 for the top.</summary>
@@ -56,7 +56,14 @@ namespace Sheet_Music_App
         public int? PdfPageCount
         {
             get => _pdfPageCount;
-            set { _pdfPageCount = value; Notify(); Notify(nameof(PagesText)); Notify(nameof(PageCountText)); }
+            set { _pdfPageCount = value; Notify(); NotifyPageCount(); }
+        }
+
+        private void NotifyPageCount()
+        {
+            Notify(nameof(PagesNote));
+            Notify(nameof(HasPagesNote));
+            Notify(nameof(PageCountText));
         }
 
         /// <summary>
@@ -67,22 +74,18 @@ namespace Sheet_Music_App
             PdfFileName != null && PdfPageCount is > 0 ? PageRanges.PageIndexesToShow(PageRange, PdfPageCount.Value).Count : null;
 
         /// <summary>
-        /// The card's note of how many pages the piece shows, after the composer: "· 3 pages", or "3 pages" with no
-        /// composer. "No PDF" without one; empty until the count is known, or if the PDF can't be read.
+        /// The card's note of how many pages the piece shows (after the composer, behind a page icon): "3 pages", or
+        /// "No PDF" without one. Empty until the count is known, or if the PDF can't be read.
         /// </summary>
-        public string PagesText
-        {
-            get
-            {
-                string note;
-                if (PdfFileName == null) note = "No PDF";
-                else if (ShownPageCount is not int shown) return "";
-                else note = shown == 1 ? "1 page" : $"{shown} pages";
-                return HasComposer ? " · " + note : note;
-            }
-        }
+        public string PagesNote =>
+            PdfFileName == null ? "No PDF" :
+            ShownPageCount is not int shown ? "" :
+            shown == 1 ? "1 page" : $"{shown} pages";
 
-        /// <summary>Details view's Pages column: "3", "No PDF", or empty, as for <see cref="PagesText"/>.</summary>
+        /// <summary>Whether the card shows <see cref="PagesNote"/> (and its icon).</summary>
+        public bool HasPagesNote => PagesNote.Length > 0;
+
+        /// <summary>Details view's Pages column: "3", "No PDF", or empty, as for <see cref="PagesNote"/>.</summary>
         public string PageCountText => PdfFileName == null ? "No PDF" : ShownPageCount?.ToString() ?? "";
 
         private bool _isHidden;

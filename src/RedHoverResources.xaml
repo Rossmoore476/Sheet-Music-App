@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A Delete menu item's colours: red when hovered or pressed. Used as the item's own resources, where its template
-     looks them up first:
+<!-- The colours of a destructive command, a Delete menu item or a new project's Cancel button: red when hovered or
+     pressed. Used as the item's or button's own resources, where its template looks them up first:
          <MenuFlyoutItem.Resources>
-             <ResourceDictionary Source="ms-appx:///DeleteMenuItemResources.xaml" />
+             <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
          </MenuFlyoutItem.Resources>
      All three themes are given, so the colours follow the app's theme when it's switched while running. -->
 <ResourceDictionary
@@ -15,12 +15,24 @@
             <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
             <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
             <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#C42B1C" />
+            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#E6C42B1C" />
+            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#B3FFFFFF" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#C42B1C" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#E6C42B1C" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#C42B1C" />
             <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E6C42B1C" />
             <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
             <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="#B3FFFFFF" />
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#C42B1C" />
+            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#E6C42B1C" />
+            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#B3FFFFFF" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#C42B1C" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#E6C42B1C" />
         </ResourceDictionary>
         <!-- High contrast keeps the system's highlight colours. -->
         <ResourceDictionary x:Key="HighContrast">
@@ -28,6 +40,12 @@
             <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

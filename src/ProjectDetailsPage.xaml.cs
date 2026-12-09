@@ -47,6 +47,25 @@ namespace Sheet_Music_App
         // Bumped by each thumbnail pass, so an older pass stops when a newer one starts.
         private int _thumbnailGeneration;
 
+        /// <summary>
+        /// The navigation parameter for a new project (in place of a project's id). The page then works on a project
+        /// that isn't saved anywhere until Add project is pressed.
+        /// </summary>
+        public const string NewProjectParameter = "new";
+
+        /// <summary>Whether this is a new project, not added yet (see <see cref="NewProjectParameter"/>).</summary>
+        public bool IsNewProject { get; private set; }
+
+        // A new project's PDFs stay where they were chosen from until Add project copies them in. By the file name each
+        // will have in the project (its PdfDocument.FileName), where it is now.
+        private readonly Dictionary<string, string> _newProjectPdfSources = new(StringComparer.OrdinalIgnoreCase);
+
+        // Leaving a new project on purpose (it was added, or its changes discarded), so OnNavigatingFrom lets it go.
+        private bool _leavingNewProject;
+
+        // "Discard this project?" is being asked (ConfirmDiscardNewProjectAsync).
+        private bool _discardQuestionOpen;
+
         public ProjectDetailsPage()
         {
             InitializeComponent();
@@ -74,7 +93,41 @@ namespace Sheet_Music_App
                 _projectId = id;
                 _ = LoadProjectAsync(id);
             }
+            else if (e.Parameter as string == NewProjectParameter)
+            {
+                StartNewProject();
+            }
         }
+
+        /// <summary>
+        /// A new project: the same page, working on a project that's only saved (with its PDFs copied in) when Add
+        /// project is pressed. It has no dates yet, and Add project and Cancel take the place of Open project and its
+        /// "..." menu.
+        /// </summary>
+        private void StartNewProject()
+        {
+            IsNewProject = true;
+            _storage = AppSettings.Current.CreateProjectStorage();
+            _project = new Project();
+            OpenProjectButton.Visibility = ProjectMoreButton.Visibility = Visibility.Collapsed;
+            AddProjectButton.Visibility = CancelNewProjectButton.Visibility = Visibility.Visible;
+            // Add project needs a name: as soon as one's typed, not when the edit ends (a click on Add project ends
+            // it, but the press would already have landed on a greyed-out button).
+            TitleBox.TextChanged += (_, _) => UpdateAddProjectButton();
+            ShowProjectInfo();
+            ShowPieces();
+
+            // Start in the name, ready to type it.
+            Loaded += BeginNameOnLoaded;
+            void BeginNameOnLoaded(object sender, RoutedEventArgs e)
+            {
+                Loaded -= BeginNameOnLoaded;
+                BeginTitleEdit(selectAll: false);
+            }
+        }
+
+        private void UpdateAddProjectButton() =>
+            AddProjectButton.IsEnabled = _project != null && (_project.Name.Length > 0 || TitleBox.Text.Trim().Length > 0);
 
         /// <summary>Reloads the project from disk; opening it records when, which the dates line shows.</summary>
         public Task ReloadAsync() => _projectId is Guid id ? LoadProjectAsync(id) : Task.CompletedTask;
@@ -106,7 +159,7 @@ namespace Sheet_Music_App
             _project = null;
             TitleBox.Text = title;
             DescriptionBox.Text = detail;
-            DatesText.Text = string.Empty;
+            DatesPanel.Visibility = Visibility.Collapsed;
             _pieceCards.Clear();
             SetProjectCommandsEnabled(false);
         }
@@ -129,7 +182,10 @@ namespace Sheet_Music_App
             DescriptionBox.Text = _project.Description;
 
             var opened = _project.LastOpened is DateTime lastOpened ? "Opened " + FormatDay(lastOpened) : "Not opened yet";
-            DatesText.Text = "Created " + FormatDay(_project.Created) + " · " + opened;
+            CreatedText.Text = "Created " + FormatDay(_project.Created);
+            OpenedText.Text = opened;
+            // (A new project has no dates yet.)
+            DatesPanel.Visibility = IsNewProject ? Visibility.Collapsed : Visibility.Visible;
         }
 
         /// <summary>"today", "yesterday", or the date, for a time stored in UTC.</summary>
@@ -198,6 +254,7 @@ namespace Sheet_Music_App
             OpenProjectButton.IsEnabled = _project?.HasMusicToShow() == true;
             // (Card view has the add card instead.)
             NoPiecesText.Visibility = _pieceCards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (IsNewProject) UpdateAddProjectButton();
         }
 
         private void PieceViewButton_Click(object sender, RoutedEventArgs e)
@@ -217,7 +274,20 @@ namespace Sheet_Music_App
             DetailsViewButton.IsChecked = details;
         }
 
-        private async Task<string?> GetPdfsFolderAsync()
+        /// <summary>
+        /// Where the pieces' PDFs are, as a function of a PDF's file name (PdfDocument.FileName): in the project's pdfs
+        /// folder, or for a new project wherever each was chosen from. Null if the project's folder can't be found.
+        /// </summary>
+        private async Task<Func<string, string>?> GetPdfLocatorAsync()
+        {
+            if (IsNewProject) return fileName => _newProjectPdfSources.TryGetValue(fileName, out var source) ? source : fileName;
+            return await GetPdfsFolderAsync() is string pdfsFolder ? fileName => Path.Combine(pdfsFolder, fileName) : null;
+        }
+
+        private async Task<string?> GetPdfsFolderAsync() =>
+            await GetProjectFolderAsync() is string projectFolder ? Path.Combine(projectFolder, "pdfs") : null;
+
+        private async Task<string?> GetProjectFolderAsync()
         {
             if (_project == null || _storage == null) return null;
             var project = _project;
@@ -225,7 +295,7 @@ namespace Sheet_Music_App
             try
             {
                 // Finding the project's folder reads every project.json, so keep it off the UI thread.
-                return Path.Combine(await Task.Run(() => storage.GetProjectFolderPath(project)), "pdfs");
+                return await Task.Run(() => storage.GetProjectFolderPath(project));
             }
             catch (Exception ex)
             {
@@ -238,14 +308,14 @@ namespace Sheet_Music_App
         private async Task LoadThumbnailsAsync()
         {
             var generation = ++_thumbnailGeneration;
-            var pdfsFolder = await GetPdfsFolderAsync();
-            if (pdfsFolder == null) return;
+            var pdfPathOf = await GetPdfLocatorAsync();
+            if (pdfPathOf == null) return;
 
             foreach (var card in _pieceCards.ToList())
             {
                 if (generation != _thumbnailGeneration) return;
                 if (card.Thumbnail != null || card.PdfFileName == null) continue;
-                (card.Thumbnail, card.PdfPageCount) = await RenderThumbnailAsync(Path.Combine(pdfsFolder, card.PdfFileName), card.PageRange, card.PreviewTop);
+                (card.Thumbnail, card.PdfPageCount) = await RenderThumbnailAsync(pdfPathOf(card.PdfFileName), card.PageRange, card.PreviewTop);
             }
         }
 
@@ -353,8 +423,7 @@ namespace Sheet_Music_App
             var pdf = FindPiece(card)?.Pdfs?.FirstOrDefault();
             if (card == null || pdf == null) return;
 
-            var pdfsFolder = await GetPdfsFolderAsync();
-            var pdfPath = pdfsFolder == null ? null : Path.Combine(pdfsFolder, pdf.FileName);
+            var pdfPath = (await GetPdfLocatorAsync())?.Invoke(pdf.FileName);
             var pageCount = pdfPath == null ? 0 : await GetPageCountAsync(pdfPath);
             card.PdfPageCount = pageCount;
             if (pdfPath == null || pageCount == 0)
@@ -417,8 +486,7 @@ namespace Sheet_Music_App
             var pdf = FindPiece(card)?.Pdfs?.FirstOrDefault();
             if (card == null || pdf == null) return;
 
-            var pdfsFolder = await GetPdfsFolderAsync();
-            var pdfPath = pdfsFolder == null ? null : Path.Combine(pdfsFolder, pdf.FileName);
+            var pdfPath = (await GetPdfLocatorAsync())?.Invoke(pdf.FileName);
             var (page, _, size) = pdfPath == null ? default : await RenderFirstShownPageAsync(pdfPath, pdf.PageRange);
             if (pdfPath == null || page == null)
             {
@@ -455,6 +523,33 @@ namespace Sheet_Music_App
             card.PreviewTop = top;
             await SaveProjectAsync();
             card.Thumbnail = (await RenderThumbnailAsync(pdfPath, pdf.PageRange, top)).Image ?? card.Thumbnail;
+        }
+
+        /// <summary>Show in folder: opens the project's folder in File Explorer, at the piece's PDF.</summary>
+        private async void ShowInFolderMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            var card = CardFor(sender);
+            if (card == null) return;
+            var projectFolder = await GetProjectFolderAsync();
+            try
+            {
+                if (projectFolder == null) throw new DirectoryNotFoundException("The project's folder couldn't be found.");
+                Process.Start(new ProcessStartInfo("explorer.exe", ShowInFolderArguments(projectFolder, card.PdfFileName)));
+            }
+            catch (Exception ex)
+            {
+                await ShowMessageAsync("Couldn't open the folder", $"{projectFolder}\n\n{ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// File Explorer's arguments for Show in folder: the project's pdfs folder with the piece's PDF selected, or the
+        /// project's folder itself if the piece has no PDF (or it's missing).
+        /// </summary>
+        private static string ShowInFolderArguments(string projectFolder, string? pdfFileName)
+        {
+            var pdfPath = pdfFileName == null ? null : Path.Combine(projectFolder, "pdfs", pdfFileName);
+            return pdfPath != null && File.Exists(pdfPath) ? $"/select,\"{pdfPath}\"" : $"\"{projectFolder}\"";
         }
 
         private static async Task<int> GetPageCountAsync(string pdfPath)
@@ -589,6 +684,12 @@ namespace Sheet_Music_App
                     item.IsEnabled = card?.PdfFileName != null && (card.PdfPageCount == null || card.PdfPageCount > 1);
                     continue;
                 }
+                if (tag == "Folder")
+                {
+                    // A new project has no folder until it's added.
+                    item.Visibility = IsNewProject ? Visibility.Collapsed : Visibility.Visible;
+                    continue;
+                }
                 if (tag == "Preview")
                 {
                     // (A count of 0: the PDF can't be read, so there's no page to show.)
@@ -700,7 +801,7 @@ namespace Sheet_Music_App
             {
                 if (!string.IsNullOrEmpty(chosenPath) && File.Exists(chosenPath))
                 {
-                    newPiece.Pdfs.Add(CopyPdfIntoProject(chosenPath));
+                    newPiece.Pdfs.Add(IsNewProject ? AddPdfToNewProject(chosenPath) : CopyPdfIntoProject(chosenPath));
                 }
             }
             catch (Exception ex)
@@ -728,6 +829,18 @@ namespace Sheet_Music_App
             var namesInUse = _project!.Pieces.SelectMany(p => p.Pdfs ?? new List<PdfDocument>()).Select(pdf => pdf.FileName);
             var fileName = PdfFileNames.Unique(Path.GetFileName(sourcePath), pdfsFolder, namesInUse);
             File.Copy(sourcePath, Path.Combine(pdfsFolder, fileName), overwrite: false);
+            return new PdfDocument { Id = Guid.NewGuid(), FileName = fileName };
+        }
+
+        /// <summary>
+        /// A new project's PDF for a new piece. It stays where it is until Add project copies it in, but gets its name
+        /// in the project now, unique as in <see cref="CopyPdfIntoProject"/>.
+        /// </summary>
+        private PdfDocument AddPdfToNewProject(string sourcePath)
+        {
+            var namesInUse = _project!.Pieces.SelectMany(p => p.Pdfs ?? new List<PdfDocument>()).Select(pdf => pdf.FileName);
+            var fileName = PdfFileNames.Unique(Path.GetFileName(sourcePath), null, namesInUse);
+            _newProjectPdfSources[fileName] = sourcePath;
             return new PdfDocument { Id = Guid.NewGuid(), FileName = fileName };
         }
 
@@ -768,6 +881,115 @@ namespace Sheet_Music_App
                 // Lists the projects that are left and goes to Home (or New Project, if none are).
                 await window.PopulateProjectNavItemsAsync();
                 window.RemoveProjectFromHistory(project.Id.ToString());
+            }
+        }
+
+        /// <summary>
+        /// Saves the new project, copying its pieces' PDFs into its folder, and opens its page. (If anything fails,
+        /// what was saved is removed again, so Add project can simply be tried again.)
+        /// </summary>
+        private async void AddProjectButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_project == null || _storage == null) return;
+            // Keep what's being typed. (A click here ends an edit anyway; this makes sure it has.)
+            await EndTitleEditAsync(save: true);
+            await EndDescriptionEditAsync(save: true);
+            if (_project.Name.Length == 0)
+            {
+                BeginTitleEdit(selectAll: false);
+                return;
+            }
+
+            var project = _project;
+            var storage = _storage;
+            AddProjectButton.IsEnabled = false;
+            try
+            {
+                var settings = AppSettings.Current;
+                project.Storage.Provider = settings.StorageProvider;
+                project.Storage.Path = settings.ProjectsRoot;
+                await storage.CreateProjectAsync(project);
+
+                var pdfs = project.Pieces.SelectMany(p => p.Pdfs ?? new List<PdfDocument>()).ToList();
+                if (pdfs.Count > 0)
+                {
+                    var pdfsFolder = Path.Combine(storage.GetProjectFolderPath(project), "pdfs");
+                    Directory.CreateDirectory(pdfsFolder);
+                    foreach (var pdf in pdfs)
+                    {
+                        // (Their names are all different, and the folder's new, so nothing is replaced.)
+                        File.Copy(_newProjectPdfSources[pdf.FileName], Path.Combine(pdfsFolder, pdf.FileName), overwrite: false);
+                    }
+                    await storage.SaveProjectAsync(project);
+                }
+            }
+            catch (Exception ex)
+            {
+                try { await storage.DeleteProjectAsync(project.Id); } catch { /* It may not have got as far as a folder. */ }
+                await ShowMessageAsync("Couldn't add the project", ex.Message);
+                UpdateAddProjectButton();
+                return;
+            }
+
+            _leavingNewProject = true;
+            // List it in the navigation pane first, so its page's item there is selected.
+            if (MainWindow.Current != null) await MainWindow.Current.PopulateProjectNavItemsAsync(suppressNavigation: true);
+            Frame?.Navigate(typeof(ProjectDetailsPage), project.Id.ToString());
+        }
+
+        /// <summary>Leaves the new project, after asking if anything's been entered.</summary>
+        private async void CancelNewProjectButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!await ConfirmDiscardNewProjectAsync()) return;
+            _leavingNewProject = true;
+            if (Frame?.CanGoBack == true) Frame.GoBack();
+            else Frame?.Navigate(typeof(HomePage));
+        }
+
+        /// <summary>Leaving a new project with anything entered (from the navigation pane, Back...) asks first.</summary>
+        protected override async void OnNavigatingFrom(NavigatingCancelEventArgs e)
+        {
+            base.OnNavigatingFrom(e);
+            if (!IsNewProject || _leavingNewProject || !HasUnsavedNewProject()) return;
+
+            // Stay, at least until the user says otherwise. (Set before the dialog: the navigation goes on without it.)
+            e.Cancel = true;
+            if (!await ConfirmDiscardNewProjectAsync()) return;
+
+            // Go where it was going.
+            _leavingNewProject = true;
+            if (e.NavigationMode == NavigationMode.Back && Frame.CanGoBack) Frame.GoBack();
+            else if (e.NavigationMode == NavigationMode.Forward && Frame.CanGoForward) Frame.GoForward();
+            else Frame.Navigate(e.SourcePageType, e.Parameter);
+        }
+
+        /// <summary>Whether a new project has anything entered that leaving would lose.</summary>
+        private bool HasUnsavedNewProject() =>
+            IsNewProject && _project != null &&
+            (_project.Name.Length > 0 || _project.Description.Length > 0 || _project.Pieces.Count > 0
+             // (Typed, but the edit not ended yet.)
+             || TitleBox.Text.Trim().Length > 0 || DescriptionBox.Text.Trim().Length > 0);
+
+        /// <returns>Whether to leave the new project: yes if nothing's been entered, or if the user discards it.</returns>
+        private async Task<bool> ConfirmDiscardNewProjectAsync()
+        {
+            if (!HasUnsavedNewProject()) return true;
+            // Already asking: the question that's open answers this try to leave as well (stay, for now). Another try
+            // can come while it's opening (a quick second click on the navigation pane or on Cancel), and asking again
+            // would open a second ContentDialog, which throws (only one can be open at a time).
+            if (_discardQuestionOpen) return false;
+
+            _discardQuestionOpen = true;
+            try
+            {
+                var dialog = CreateDialog("Discard this project?",
+                    "It hasn't been added yet, so if you leave, its name, description and pieces will be lost.",
+                    "Discard", "Keep editing", ContentDialogButton.Close);
+                return await dialog.ShowAsync() == ContentDialogResult.Primary;
+            }
+            finally
+            {
+                _discardQuestionOpen = false;
             }
         }
 
@@ -823,13 +1045,35 @@ namespace Sheet_Music_App
                 return;
             }
 
-            // Tab needs nothing here: it moves the focus on, and LostFocus saves.
             if (e.Key == VirtualKey.Enter || e.Key == VirtualKey.Escape)
             {
                 e.Handled = true;
                 await EndTitleEditAsync(save: e.Key == VirtualKey.Enter);
             }
+            else if (e.Key == VirtualKey.Tab && !IsShiftDown())
+            {
+                // On to editing the description. (Shift+Tab leaves the page's header: it moves the focus back, and
+                // LostFocus saves.)
+                e.Handled = true;
+                await MoveEditAsync(toDescription: true);
+            }
         }
+
+        /// <summary>
+        /// Tab from editing the name, or Shift+Tab from editing the description: saves it and goes on to editing the
+        /// other, ready to type over (rather than only focusing it, which would take Enter to start editing).
+        /// </summary>
+        private async Task MoveEditAsync(bool toDescription)
+        {
+            // Start the other edit before this one's save finishes, so nothing typed meanwhile goes astray.
+            var ending = toDescription ? EndTitleEditAsync(save: true) : EndDescriptionEditAsync(save: true);
+            if (toDescription) BeginDescriptionEdit(selectAll: true);
+            else BeginTitleEdit(selectAll: true);
+            await ending;
+        }
+
+        private static bool IsShiftDown() =>
+            InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
 
         private async void TitleBox_LostFocus(object sender, RoutedEventArgs e)
         {
@@ -851,9 +1095,9 @@ namespace Sheet_Music_App
             if (_project != null) TitleBox.Text = _project.Name;
             SetEditingLook(TitleBox, false);
 
-            if (changed && await SaveProjectAsync() && MainWindow.Current != null)
+            if (changed && await SaveProjectAsync() && !IsNewProject && MainWindow.Current != null)
             {
-                // The navigation pane lists projects by name.
+                // The navigation pane lists projects by name. (A new project isn't listed until it's added.)
                 await MainWindow.Current.PopulateProjectNavItemsAsync(suppressNavigation: true);
             }
         }
@@ -880,12 +1124,18 @@ namespace Sheet_Music_App
                 return;
             }
 
-            var shiftDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+            var shiftDown = IsShiftDown();
             // Enter saves; Shift+Enter starts a new line. Tab moves the focus on, and LostFocus saves.
             if ((e.Key == VirtualKey.Enter && !shiftDown) || e.Key == VirtualKey.Escape)
             {
                 e.Handled = true;
                 await EndDescriptionEditAsync(save: e.Key == VirtualKey.Enter);
+            }
+            else if (e.Key == VirtualKey.Tab && shiftDown)
+            {
+                // Back to editing the name.
+                e.Handled = true;
+                await MoveEditAsync(toDescription: false);
             }
         }
 
@@ -947,6 +1197,8 @@ namespace Sheet_Music_App
         private async Task<bool> SaveProjectAsync()
         {
             if (_project == null || _storage == null) return false;
+            // A new project is only saved when it's added.
+            if (IsNewProject) return true;
             try
             {
                 await _storage.SaveProjectAsync(_project);
