@@ -2,8 +2,7 @@ An unorganized list of future plans.
 
 
 
-* Investigate jump to piece not working when pieces have not been loaded
-* Add settings for navigation options (cards/details, show search bar)
+* Add settings for navigation options (cards/details)
 
 
 
@@ -15,5 +14,5 @@ An unorganized list of future plans.
 
 
 
-* Add import/export project experience
+* Add import/export project experience, and merge projects
 
