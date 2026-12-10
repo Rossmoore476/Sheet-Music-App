@@ -40,6 +40,13 @@
 
             <!-- Marks where the two pages meet during a half turn. Both images are centred,
                  so their halfway lines are the centre of this grid. -->
+            <!-- While a page being shown is still rendering (turned faster than they come in). -->
+            <ProgressRing x:Name="PageLoadingRing"
+                          Width="40"
+                          Height="40"
+                          IsActive="False"
+                          Visibility="Collapsed"
+                          IsHitTestVisible="False" />
             <Rectangle x:Name="HalfTurnDivider"
                        Height="2"
                        HorizontalAlignment="Center"

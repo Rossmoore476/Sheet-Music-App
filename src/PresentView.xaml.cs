@@ -60,7 +60,11 @@ namespace Sheet_Music_App
         private readonly SolidColorBrush _backForeground = new();
         private readonly SolidColorBrush _backForegroundPressed = new();
 
-        private IReadOnlyList<ImageSource> _pages = Array.Empty<ImageSource>();
+        // How many pages there are, and each one's picture: null while it's still rendering (RefreshPage says when
+        // it's in).
+        private int _pageCount;
+        private Func<int, ImageSource?> _pageImage = _ => null;
+        private Func<int, bool> _isPageLoading = _ => false;
 
         // Where we are, in half-page steps: 2n shows all of page n, and 2n + 1 is the half turn
         // from page n to page n + 1 (top half of page n + 1 above the bottom half of page n).
@@ -89,26 +93,50 @@ namespace Sheet_Music_App
         /// <summary>Raised when the user asks to leave: the Back button, or Esc.</summary>
         public event EventHandler? ExitRequested;
 
+        /// <summary>Raised on each turn, so the pages around the new one can be got ready.</summary>
+        public event EventHandler? CurrentPageChanged;
+
         /// <summary>The page being read: page n both when it is shown whole and during the half turn to page n + 1.</summary>
         public int CurrentPage => _position / 2;
 
         private bool IsHalfTurn => _position % 2 == 1;
 
         /// <summary>Starts at the whole of <paramref name="startPage"/>.</summary>
-        /// <param name="pages">The document's page images, in order. It may keep growing while later pages load.</param>
-        public void Show(IReadOnlyList<ImageSource> pages, int startPage)
+        /// <param name="pageCount">How many pages the document has.</param>
+        /// <param name="pageImage">A page's picture (from 0), or null if it isn't rendered yet.</param>
+        /// <param name="isPageLoading">Whether a page is still on its way (rather than one that couldn't be rendered).</param>
+        public void Show(int pageCount, Func<int, ImageSource?> pageImage, Func<int, bool> isPageLoading, int startPage)
         {
-            _pages = pages;
-            _position = 2 * Math.Clamp(startPage, 0, Math.Max(0, pages.Count - 1));
+            _pageCount = pageCount;
+            _pageImage = pageImage;
+            _isPageLoading = isPageLoading;
+            _position = 2 * Math.Clamp(startPage, 0, Math.Max(0, pageCount - 1));
             UpdatePages();
+        }
+
+        /// <summary>Lets go of the pages (present mode is closing): they may be let go of while it's hidden.</summary>
+        public void Clear()
+        {
+            _pageCount = 0;
+            _pageImage = _ => null;
+            _isPageLoading = _ => false;
+            LowerPageImage.Source = null;
+            UpperPageImage.Source = null;
+        }
+
+        /// <summary>A page's picture is in: shows it, if it's one being shown.</summary>
+        public void RefreshPage(int page)
+        {
+            if (page == CurrentPage || (IsHalfTurn && page == CurrentPage + 1)) UpdatePages();
         }
 
         public void TurnForward()
         {
             // The last page can be shown whole, but there's no next page to half turn to.
-            if (_position >= 2 * (_pages.Count - 1)) return;
+            if (_position >= 2 * (_pageCount - 1)) return;
             _position++;
             UpdatePages();
+            CurrentPageChanged?.Invoke(this, EventArgs.Empty);
         }
 
         public void TurnBack()
@@ -116,17 +144,26 @@ namespace Sheet_Music_App
             if (_position <= 0) return;
             _position--;
             UpdatePages();
+            CurrentPageChanged?.Invoke(this, EventArgs.Empty);
         }
 
         private void UpdatePages()
         {
             var page = CurrentPage;
-            LowerPageImage.Source = page < _pages.Count ? _pages[page] : null;
+            var lower = page < _pageCount ? _pageImage(page) : null;
+            LowerPageImage.Source = lower;
 
             var halfTurn = IsHalfTurn;
-            UpperPageImage.Source = halfTurn ? _pages[page + 1] : null;
+            var upper = halfTurn ? _pageImage(page + 1) : null;
+            UpperPageImage.Source = upper;
             UpperPageImage.Visibility = halfTurn ? Visibility.Visible : Visibility.Collapsed;
             HalfTurnDivider.Visibility = halfTurn ? Visibility.Visible : Visibility.Collapsed;
+
+            // Turned faster than the pages rendered: a ring until they're in.
+            var waiting = (page < _pageCount && lower == null && _isPageLoading(page)) ||
+                (halfTurn && upper == null && _isPageLoading(page + 1));
+            PageLoadingRing.IsActive = waiting;
+            PageLoadingRing.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
 
             UpdateHalfTurnClips();
         }
