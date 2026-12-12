@@ -155,7 +155,8 @@ namespace Sheet_Music_App.Storage
             return MakeSafeFileName(project.Id.ToString() + "-" + safe);
         }
 
-        private static string MakeSafeFileName(string name)
+        /// <summary>The name with each character Windows doesn't allow in a file name replaced by "_".</summary>
+        internal static string MakeSafeFileName(string name)
         {
             foreach (var c in Path.GetInvalidFileNameChars())
             {

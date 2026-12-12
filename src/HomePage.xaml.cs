@@ -73,6 +73,18 @@ namespace Sheet_Music_App
             this.Frame?.Navigate(typeof(ProjectDetailsPage), ProjectDetailsPage.NewProjectParameter);
         }
 
+        /// <summary>Import Project: adds a project from a project file, then opens its page, as Add project does.</summary>
+        private async void ImportProjectButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new ImportProjectDialog(this);
+            await dialog.ShowAsync();
+            if (dialog.ImportedProject is not Project project) return;
+
+            // List it in the navigation pane first, so its page's item there is selected.
+            if (MainWindow.Current != null) await MainWindow.Current.PopulateProjectNavItemsAsync(suppressNavigation: true);
+            Frame?.Navigate(typeof(ProjectDetailsPage), project.Id.ToString());
+        }
+
         private void EditProjectButton_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn)

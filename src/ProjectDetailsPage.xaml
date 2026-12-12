@@ -282,8 +282,7 @@
                                             <FontIcon Glyph="&#xE838;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
-                                    <!-- Not built yet. -->
-                                    <MenuFlyoutItem Text="Export project" IsEnabled="False">
+                                    <MenuFlyoutItem x:Name="ExportProjectMenuItem" Text="Export project" Click="ExportProjectMenuItem_Click">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xEDE1;" />
                                         </MenuFlyoutItem.Icon>

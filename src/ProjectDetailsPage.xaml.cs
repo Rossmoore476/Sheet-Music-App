@@ -615,6 +615,99 @@ namespace Sheet_Music_App
             }
         }
 
+        /// <summary>
+        /// Export project, in the project's "..." menu: saves the project, with its pieces' PDFs, as one project file
+        /// (<see cref="ProjectArchive"/>) wherever the user chooses, to share it or keep a copy. Home's Import Project adds
+        /// one back in.
+        /// </summary>
+        private async void ExportProjectMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (_project == null || _storage == null || IsNewProject) return;
+            // Export the name and description showing, if one's still being edited. (Opening the menu ends an edit anyway.)
+            await EndTitleEditAsync(save: true);
+            await EndDescriptionEditAsync(save: true);
+
+            var destination = await PickExportFileAsync(_project.Name);
+            if (destination == null) return;
+
+            // Not again until this one's done.
+            ExportProjectMenuItem.IsEnabled = false;
+            try
+            {
+                var projectFolder = await GetProjectFolderAsync();
+                if (projectFolder == null || !Directory.Exists(projectFolder))
+                {
+                    await ShowMessageAsync("Couldn't export the project", "The project's folder couldn't be found.");
+                    return;
+                }
+
+                ProjectExportResult result;
+                try
+                {
+                    result = await ProjectArchive.ExportAsync(_project, projectFolder, destination);
+                }
+                catch (Exception ex)
+                {
+                    await ShowMessageAsync("Couldn't export the project", ex.Message);
+                    return;
+                }
+
+                await ShowExportedAsync(destination, result);
+            }
+            finally
+            {
+                ExportProjectMenuItem.IsEnabled = true;
+            }
+        }
+
+        /// <summary>Says where the project was exported to (with any PDFs it had to leave out), offering to show it.</summary>
+        private async Task ShowExportedAsync(string path, ProjectExportResult result)
+        {
+            var text = $"Saved as {Path.GetFileName(path)}.";
+            if (result.MissingPdfs.Count > 0)
+            {
+                text += "\n\nThese PDFs weren't in the project's folder, so their pieces were exported without them:\n"
+                    + string.Join("\n", result.MissingPdfs.Select(pdf => "• " + pdf));
+            }
+            var dialog = CreateDialog("Project exported", new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+                "Show in folder", "OK", ContentDialogButton.Close);
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+            try
+            {
+                // File Explorer, with the project file selected.
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\""));
+            }
+            catch (Exception ex)
+            {
+                await ShowMessageAsync("Couldn't open the folder", $"{Path.GetDirectoryName(path)}\n\n{ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Asks where to save the project file, with File Explorer's save picker: its path, or null if cancelled. It
+        /// suggests the project's name, and starts in Downloads, then wherever a project was last exported to.
+        /// </summary>
+        private static async Task<string?> PickExportFileAsync(string projectName)
+        {
+            var picker = new FileSavePicker
+            {
+                SuggestedStartLocation = PickerLocationId.Downloads,
+                SuggestedFileName = ProjectArchive.SuggestedFileName(projectName),
+                DefaultFileExtension = ProjectArchive.FileExtension,
+                // Remembers its own last folder, apart from Choose PDF's.
+                SettingsIdentifier = "ExportProject",
+            };
+            picker.FileTypeChoices.Add(ProjectArchive.FileTypeName, new List<string> { ProjectArchive.FileExtension });
+            // A desktop app's picker needs its window.
+            if (App.AppWindow != null)
+            {
+                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.AppWindow));
+            }
+            var file = await picker.PickSaveFileAsync();
+            return file?.Path;
+        }
+
         private static async Task<int> GetPageCountAsync(string pdfPath)
         {
             if (!File.Exists(pdfPath)) return 0;
@@ -1318,32 +1411,10 @@ namespace Sheet_Music_App
         }
 
         private ContentDialog CreateDialog(string title, object content, string? primaryButtonText, string closeButtonText,
-            ContentDialogButton defaultButton = ContentDialogButton.Primary)
-        {
-            var dialog = new ContentDialog
-            {
-                Title = title,
-                Content = content,
-                CloseButtonText = closeButtonText,
-                DefaultButton = defaultButton,
-            };
-            if (primaryButtonText != null) dialog.PrimaryButtonText = primaryButtonText;
-            // A dialog made in code doesn't get WinUI's current dialog style by itself.
-            if (Application.Current.Resources.TryGetValue("DefaultContentDialogStyle", out var style) && style is Style dialogStyle)
-            {
-                dialog.Style = dialogStyle;
-            }
-            if (XamlRoot != null) dialog.XamlRoot = XamlRoot;
-            // A dialog isn't inside the page, so it doesn't follow the app's theme (Settings sets it on the window's
-            // content) unless told to: after a switch from the system's theme it kept the system's.
-            dialog.RequestedTheme = ActualTheme;
-            return dialog;
-        }
+            ContentDialogButton defaultButton = ContentDialogButton.Primary) =>
+            Dialogs.Create(this, title, content, primaryButtonText, closeButtonText, defaultButton);
 
-        private async Task ShowMessageAsync(string title, string text)
-        {
-            await CreateDialog(title, text, null, "OK", ContentDialogButton.Close).ShowAsync();
-        }
+        private Task ShowMessageAsync(string title, string text) => Dialogs.ShowMessageAsync(this, title, text);
 
         #endregion
     }

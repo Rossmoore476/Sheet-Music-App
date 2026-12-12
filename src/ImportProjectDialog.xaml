@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Import Project (Home): laid out as Add piece is, headed fields 12px apart. First the project file (Choose project and
+     the chosen file's name, like Add piece's PDF), then its name and description, filled in from the file for changing.
+     It never changes size: its width is fixed (a long file name is cut short), and every message has room kept for it. -->
+<ContentDialog
+    x:Class="Sheet_Music_App.ImportProjectDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Import project"
+    PrimaryButtonText="Import"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    IsPrimaryButtonEnabled="False"
+    PrimaryButtonClick="ImportProjectDialog_PrimaryButtonClick"
+    Closing="ImportProjectDialog_Closing">
+
+    <StackPanel Spacing="12" Width="400">
+        <StackPanel>
+            <!-- (As a text box's header: its margin and colour.) -->
+            <TextBlock Text="Project" Margin="0,0,0,8" />
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="ChooseProjectButton" Click="ChooseProjectButton_Click" AutomationProperties.Name="Choose project">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE8E5;" FontSize="16" />
+                        <TextBlock x:Name="ChooseProjectText" Text="Choose project" />
+                    </StackPanel>
+                </Button>
+                <TextBlock x:Name="FileNameText" Grid.Column="1" Text="No project chosen" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+            </Grid>
+            <!-- Under the file, one at a time in the same two lines: a hint until a project is chosen, then how many
+                 pieces it has, what's wrong with it, the import under way, or what stopped the import (ShowStatus). -->
+            <Grid Margin="0,8,0,0">
+                <!-- (Not seen: keeps two lines' room, at any text size, so the dialog doesn't grow when a message does.) -->
+                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Opacity="0" IsHitTestVisible="False"
+                           AutomationProperties.AccessibilityView="Raw">
+                    <Run Text="X" /><LineBreak /><Run Text="X" />
+                </TextBlock>
+                <TextBlock x:Name="StatusText" Text="Choose a .smproj file exported from Sheet Music App."
+                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="ErrorText" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+                <StackPanel x:Name="ImportingPanel" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Visibility="Collapsed">
+                    <ProgressRing x:Name="ImportingRing" Width="16" Height="16" IsActive="False" />
+                    <TextBlock Text="Importing…" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <!-- Greyed out, with the description, until a project is chosen. -->
+        <TextBox x:Name="TitleBox" PlaceholderText="Project name" IsEnabled="False" AutomationProperties.Name="Title"
+                 TextChanged="TitleBox_TextChanged">
+            <!-- The note shares the header's line (it greys out with it), so showing it doesn't move anything. -->
+            <TextBox.Header>
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Title" />
+                    <TextBlock x:Name="NameInUseText" Grid.Column="1" Text="You already have a project with this name."
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               HorizontalAlignment="Right" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis"
+                               TextWrapping="NoWrap" Visibility="Collapsed" />
+                </Grid>
+            </TextBox.Header>
+        </TextBox>
+
+        <TextBox x:Name="DescriptionBox" Header="Description" PlaceholderText="Add a description" IsEnabled="False"
+                 AcceptsReturn="True" TextWrapping="Wrap" Height="120"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto" />
+    </StackPanel>
+</ContentDialog>
