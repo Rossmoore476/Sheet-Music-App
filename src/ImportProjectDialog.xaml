@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Import Project (Home): laid out as Add piece is, headed fields 12px apart. First the project file (Choose project and
      the chosen file's name, like Add piece's PDF), then its name and description, filled in from the file for changing.
-     It never changes size: its width is fixed (a long file name is cut short), and every message has room kept for it. -->
+     Its width is fixed (Dialogs.ContentWidth; a long file name is cut short), and the file and the title each have a line
+     under them kept for their message, so choosing a project doesn't change its size. Only an error longer than a line
+     makes it taller, to show all of it. -->
 <ContentDialog
     x:Class="Sheet_Music_App.ImportProjectDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -14,7 +16,7 @@
     PrimaryButtonClick="ImportProjectDialog_PrimaryButtonClick"
     Closing="ImportProjectDialog_Closing">
 
-    <StackPanel Spacing="12" Width="400">
+    <StackPanel x:Name="ContentPanel" Spacing="12">
         <StackPanel>
             <!-- (As a text box's header: its margin and colour.) -->
             <TextBlock Text="Project" Margin="0,0,0,8" />
@@ -29,49 +31,50 @@
                         <TextBlock x:Name="ChooseProjectText" Text="Choose project" />
                     </StackPanel>
                 </Button>
-                <TextBlock x:Name="FileNameText" Grid.Column="1" Text="No project chosen" VerticalAlignment="Center"
+                <TextBlock x:Name="FileNameText" Grid.Column="1" VerticalAlignment="Center"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
             </Grid>
-            <!-- Under the file, one at a time in the same two lines: a hint until a project is chosen, then how many
-                 pieces it has, what's wrong with it, the import under way, or what stopped the import (ShowStatus). -->
-            <Grid Margin="0,8,0,0">
-                <!-- (Not seen: keeps two lines' room, at any text size, so the dialog doesn't grow when a message does.) -->
-                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Opacity="0" IsHitTestVisible="False"
-                           AutomationProperties.AccessibilityView="Raw">
-                    <Run Text="X" /><LineBreak /><Run Text="X" />
-                </TextBlock>
-                <TextBlock x:Name="StatusText" Text="Choose a .smproj file exported from Sheet Music App."
-                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+            <!-- Under the file: in red, all of what's wrong with it or what stopped the import (ShowError); or the import
+                 under way. (The unseen line keeps a line's room for them at any text size.) -->
+            <Grid Margin="0,6,0,0">
+                <TextBlock Text="X" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0" IsHitTestVisible="False"
+                           AutomationProperties.AccessibilityView="Raw" />
                 <TextBlock x:Name="ErrorText" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
-                <StackPanel x:Name="ImportingPanel" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Visibility="Collapsed">
+                           Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                <StackPanel x:Name="ImportingPanel" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                            Visibility="Collapsed">
                     <ProgressRing x:Name="ImportingRing" Width="16" Height="16" IsActive="False" />
                     <TextBlock Text="Importing…" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
         </StackPanel>
 
-        <!-- Greyed out, with the description, until a project is chosen. -->
-        <TextBox x:Name="TitleBox" PlaceholderText="Project name" IsEnabled="False" AutomationProperties.Name="Title"
-                 TextChanged="TitleBox_TextChanged">
-            <!-- The note shares the header's line (it greys out with it), so showing it doesn't move anything. -->
-            <TextBox.Header>
-                <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="Title" />
-                    <TextBlock x:Name="NameInUseText" Grid.Column="1" Text="You already have a project with this name."
-                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               HorizontalAlignment="Right" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis"
-                               TextWrapping="NoWrap" Visibility="Collapsed" />
-                </Grid>
-            </TextBox.Header>
-        </TextBox>
+        <StackPanel>
+            <!-- Greyed out, with the description, until a project is chosen. -->
+            <TextBox x:Name="TitleBox" Header="Title" PlaceholderText="Project name" IsEnabled="False"
+                     TextChanged="TitleBox_TextChanged" />
+            <!-- Under the title: a note, in yellow (WinUI's caution colour: a darker yellow on light, to be read there),
+                 when it's the name of a project there already is. Its (i) opens a teaching tip saying that's allowed; it
+                 has a background on hover, like Settings' links. (The unseen copy keeps the line's room.) -->
+            <Grid Margin="0,4,0,0">
+                <HyperlinkButton Padding="3" Opacity="0" IsTabStop="False" IsHitTestVisible="False"
+                                 AutomationProperties.AccessibilityView="Raw">
+                    <FontIcon Glyph="&#xE946;" FontSize="12" />
+                </HyperlinkButton>
+                <StackPanel x:Name="NameInUsePanel" Orientation="Horizontal" Spacing="2" Visibility="Collapsed">
+                    <TextBlock Text="You already have a project with this name." Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}" VerticalAlignment="Center" />
+                    <HyperlinkButton x:Name="NameInUseInfoButton" Padding="3" VerticalAlignment="Center"
+                                     Click="NameInUseInfoButton_Click" AutomationProperties.Name="About using this name again">
+                        <FontIcon Glyph="&#xE946;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                    </HyperlinkButton>
+                </StackPanel>
+                <TeachingTip x:Name="NameInUseTip" Target="{x:Bind NameInUseInfoButton}" PreferredPlacement="Bottom"
+                             IsLightDismissEnabled="True"
+                             Subtitle="You already have a project with this name. You can still use it again if you'd like." />
+            </Grid>
+        </StackPanel>
 
         <TextBox x:Name="DescriptionBox" Header="Description" PlaceholderText="Add a description" IsEnabled="False"
                  AcceptsReturn="True" TextWrapping="Wrap" Height="120"

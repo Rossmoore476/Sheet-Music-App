@@ -8,6 +8,17 @@ namespace Sheet_Music_App
     /// <summary>ContentDialogs made in code, set up to look and behave like the rest of the app's.</summary>
     internal static class Dialogs
     {
+        /// <summary>
+        /// The width of the content of the dialogs that match one another: Adjust preview, Delete piece, Delete project and
+        /// Import project. Fixed, so a dialog isn't as wide as its longest line (a piece's or project's name in it): room
+        /// for Adjust preview's page (at most 360 wide) with some to spare.
+        /// </summary>
+        public const double ContentWidth = 400;
+
+        /// <summary>A dialog's text, as wide as <see cref="ContentWidth"/>, wrapped.</summary>
+        public static TextBlock Text(string text) =>
+            new() { Text = text, TextWrapping = TextWrapping.Wrap, Width = ContentWidth };
+
         public static ContentDialog Create(FrameworkElement owner, string title, object content, string? primaryButtonText,
             string closeButtonText, ContentDialogButton defaultButton = ContentDialogButton.Primary)
         {

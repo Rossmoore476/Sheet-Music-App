@@ -572,7 +572,8 @@ namespace Sheet_Music_App
                 Text = $"Drag the frame to the part of “{card.DisplayTitle}” to show on its card.",
                 TextWrapping = TextWrapping.Wrap,
             };
-            var dialog = CreateDialog("Adjust preview", new StackPanel { Spacing = 12, Children = { intro, picker } }, "Save", "Cancel");
+            var dialog = CreateDialog("Adjust preview",
+                new StackPanel { Spacing = 12, Width = Dialogs.ContentWidth, Children = { intro, picker } }, "Save", "Cancel");
             if (card.PreviewTop > 0) dialog.SecondaryButtonText = "Reset to top";
             // So the arrow keys move the frame straight away.
             dialog.Opened += (_, _) => picker.Focus(FocusState.Programmatic);
@@ -740,7 +741,7 @@ namespace Sheet_Music_App
             if (card == null || _project == null) return;
 
             var dialog = CreateDialog("Delete piece?",
-                "Are you sure you want to delete the piece '" + card.DisplayTitle + "'? This cannot be undone.",
+                Dialogs.Text("Are you sure you want to delete the piece '" + card.DisplayTitle + "'? This cannot be undone."),
                 "Delete", "Cancel", ContentDialogButton.Close);
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
@@ -1061,7 +1062,7 @@ namespace Sheet_Music_App
             var project = _project;
 
             var dialog = CreateDialog("Delete project?",
-                "Are you sure you want to delete the project '" + project.Name + "'? Its pieces and PDFs will be deleted too. This cannot be undone.",
+                Dialogs.Text("Are you sure you want to delete the project '" + project.Name + "'? Its pieces and PDFs will be deleted too. This cannot be undone."),
                 "Delete", "Cancel", ContentDialogButton.Close);
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 

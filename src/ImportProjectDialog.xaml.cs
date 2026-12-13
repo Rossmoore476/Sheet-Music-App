@@ -22,9 +22,8 @@ namespace Sheet_Music_App
     {
         private readonly LocalFolderStorage _storage = AppSettings.Current.CreateProjectStorage();
 
-        // The chosen project file, once it's been read and found fine, and what it holds ("5 pieces").
+        // The chosen project file, once it's been read and found fine.
         private string? _path;
-        private string? _summary;
 
         // The names of the projects there already are, to say when the title is one of them.
         private HashSet<string> _existingNames = new(StringComparer.CurrentCultureIgnoreCase);
@@ -38,6 +37,7 @@ namespace Sheet_Music_App
         public ImportProjectDialog(FrameworkElement owner)
         {
             InitializeComponent();
+            ContentPanel.Width = Dialogs.ContentWidth;
             Dialogs.Prepare(this, owner);
             _ = LoadExistingNamesAsync();
         }
@@ -70,6 +70,7 @@ namespace Sheet_Music_App
             ProjectArchiveContents? contents = null;
             string? error = null;
             ChooseProjectButton.IsEnabled = false;
+            NameInUseTip.IsOpen = false;
             try
             {
                 contents = await ProjectArchive.ReadAsync(path);
@@ -92,23 +93,13 @@ namespace Sheet_Music_App
             AutomationProperties.SetName(ChooseProjectButton, "Change project");
 
             _path = contents == null ? null : path;
-            if (contents == null)
-            {
-                _summary = null;
-                ShowStatus(error ?? string.Empty, isError: true);
-                TitleBox.Text = DescriptionBox.Text = string.Empty;
-            }
-            else
-            {
-                _summary = PieceCountText(contents.Project.Pieces.Count);
-                ShowStatus(_summary, isError: false);
-                // A new file's name and description, even over ones changed for the file chosen before.
-                TitleBox.Text = contents.Project.Name.Trim();
-                DescriptionBox.Text = contents.Project.Description.Trim();
-            }
+            // A new file's name and description, even over ones changed for the file chosen before.
+            TitleBox.Text = contents?.Project.Name.Trim() ?? string.Empty;
+            DescriptionBox.Text = contents?.Project.Description.Trim() ?? string.Empty;
             TitleBox.IsEnabled = DescriptionBox.IsEnabled = _path != null;
             UpdateNameInUse();
             UpdateImportButton();
+            ShowError(contents == null ? error ?? "The file couldn't be read." : null);
         }
 
         private void TitleBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -118,10 +109,14 @@ namespace Sheet_Music_App
         }
 
         /// <summary>A note, not a stop: two projects can have the same name (each has its own id and folder).</summary>
-        private void UpdateNameInUse() =>
-            NameInUseText.Visibility = _path != null && _existingNames.Contains(TitleBox.Text.Trim())
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+        private void UpdateNameInUse()
+        {
+            bool inUse = _path != null && _existingNames.Contains(TitleBox.Text.Trim());
+            NameInUsePanel.Visibility = inUse ? Visibility.Visible : Visibility.Collapsed;
+            if (!inUse) NameInUseTip.IsOpen = false;
+        }
+
+        private void NameInUseInfoButton_Click(object sender, RoutedEventArgs e) => NameInUseTip.IsOpen = true;
 
         /// <summary>Import needs a project file that's fine, and a name (a project always has one).</summary>
         private void UpdateImportButton() =>
@@ -153,7 +148,7 @@ namespace Sheet_Music_App
                 error = ex is ProjectArchiveException ? ex.Message : "Couldn't import the project. " + ex.Message;
             }
             SetImporting(false);
-            if (error != null) ShowStatus(error, isError: true);
+            ShowError(error);
             deferral.Complete();
         }
 
@@ -163,44 +158,31 @@ namespace Sheet_Music_App
             if (_importing) args.Cancel = true;
         }
 
-        /// <summary>
-        /// "Importing…" in the line under the file while importing; afterwards the file's summary again (the caller
-        /// shows what stopped the import, if something did, in its place).
-        /// </summary>
+        /// <summary>"Importing…" in the line under the file while importing, in place of any message there.</summary>
         private void SetImporting(bool importing)
         {
             _importing = importing;
             ImportingRing.IsActive = importing;
             if (importing)
             {
-                StatusText.Visibility = ErrorText.Visibility = Visibility.Collapsed;
-                ImportingPanel.Visibility = Visibility.Visible;
+                ShowError(null);
+                NameInUseTip.IsOpen = false;
             }
-            else
-            {
-                ShowStatus(_summary ?? string.Empty, isError: false);
-            }
+            ImportingPanel.Visibility = importing ? Visibility.Visible : Visibility.Collapsed;
             ChooseProjectButton.IsEnabled = !importing;
             TitleBox.IsEnabled = DescriptionBox.IsEnabled = !importing && _path != null;
             UpdateImportButton();
         }
 
         /// <summary>
-        /// The line under the file: the chosen file's summary, or in red what's wrong with it or what stopped the import.
-        /// It has two lines' room; anything longer is cut short, with all of it in a tooltip.
+        /// The line under the file: in red, what's wrong with the file or what stopped the import, or nothing (null). All
+        /// of it, wrapped: a message longer than the line's room makes the dialog that much taller.
         /// </summary>
-        private void ShowStatus(string text, bool isError)
+        private void ShowError(string? text)
         {
-            ImportingPanel.Visibility = Visibility.Collapsed;
-            StatusText.Text = isError ? string.Empty : text;
-            StatusText.Visibility = isError ? Visibility.Collapsed : Visibility.Visible;
-            ErrorText.Text = isError ? text : string.Empty;
-            ErrorText.Visibility = isError ? Visibility.Visible : Visibility.Collapsed;
-            ToolTipService.SetToolTip(ErrorText, isError ? text : null);
+            ErrorText.Text = text ?? string.Empty;
+            ErrorText.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
         }
-
-        private static string PieceCountText(int count) =>
-            count == 0 ? "No pieces" : count == 1 ? "1 piece" : $"{count} pieces";
 
         /// <summary>
         /// Asks for a project file with File Explorer's file picker: its path, or null if none was chosen. It starts in
