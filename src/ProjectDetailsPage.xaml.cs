@@ -666,13 +666,20 @@ namespace Sheet_Music_App
         /// <summary>Says where the project was exported to (with any PDFs it had to leave out), offering to show it.</summary>
         private Task ShowExportedAsync(string path, ProjectExportResult result)
         {
-            var text = $"Saved as {Path.GetFileName(path)}.";
+            var text = $"Saved as {SavedFileName(path)}.";
             if (result.MissingPdfs.Count > 0)
             {
                 text += "\n\nThese PDFs weren't in the project's folder, so their pieces were exported without them:\n"
                     + string.Join("\n", result.MissingPdfs.Select(pdf => "• " + pdf));
             }
             return ShowSavedAsync("Project exported", path, text);
+        }
+
+        /// <summary>A saved file's name for a message: in quotes if it has spaces, so where it starts and ends is clear.</summary>
+        private static string SavedFileName(string path)
+        {
+            var name = Path.GetFileName(path);
+            return name.Contains(' ') ? $"'{name}'" : name;
         }
 
         /// <summary>Says a file was saved, offering to show it in File Explorer.</summary>
@@ -744,9 +751,7 @@ namespace Sheet_Music_App
         /// <summary>Says where the PDF was saved, and any PDFs it left out or put in as pictures, offering to show it.</summary>
         private Task ShowPdfExportedAsync(string path, PdfExportResult result)
         {
-            var text = result.PageCount == 1
-                ? $"Saved as {Path.GetFileName(path)}, 1 page."
-                : $"Saved as {Path.GetFileName(path)}, {result.PageCount} pages.";
+            var text = $"Saved as {SavedFileName(path)}.";
             if (result.MissingPdfs.Count > 0)
             {
                 text += "\n\nThese PDFs weren't in the project's folder, so they were left out:\n"

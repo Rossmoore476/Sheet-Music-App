@@ -43,6 +43,7 @@ namespace Sheet_Music_App
         {
             InitializeComponent();
             Current = this;
+            WindowMinimumSize.Apply(this);
 
             // Draw our own title bar (AppTitleBar), so it shows the window's Mica and follows the app theme.
             ExtendsContentIntoTitleBar = true;
