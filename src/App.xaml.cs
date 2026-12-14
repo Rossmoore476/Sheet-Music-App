@@ -43,8 +43,37 @@ namespace Sheet_Music_App
         /// <param name="args">Details about the launch request and process.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
-            AppWindow = new MainWindow();
-            AppWindow.Activate();
+            var window = new MainWindow();
+            AppWindow = window;
+            window.Activate();
+
+            // Started to open project files (from File Explorer): Import project on each, one after another. Each
+            // opening starts its own copy of the app, even while another copy is running.
+            var projectFiles = OpenedFiles();
+            if (projectFiles.Count > 0) _ = window.ImportProjectFilesAsync(projectFiles);
+        }
+
+        /// <summary>The paths of the files the app was started to open, if it was (none for an ordinary start).</summary>
+        private static IReadOnlyList<string> OpenedFiles()
+        {
+            try
+            {
+                var activation = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
+                if (activation.Kind == Microsoft.Windows.AppLifecycle.ExtendedActivationKind.File
+                    && activation.Data is IFileActivatedEventArgs fileActivation)
+                {
+                    return fileActivation.Files
+                        .Select(file => file.Path)
+                        .Where(path => !string.IsNullOrEmpty(path))
+                        .ToList();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Then it starts as usual.
+                System.Diagnostics.Debug.WriteLine("Couldn't read how the app was started: " + ex);
+            }
+            return Array.Empty<string>();
         }
     }
 }

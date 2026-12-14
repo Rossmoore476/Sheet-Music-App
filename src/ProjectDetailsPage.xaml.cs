@@ -317,6 +317,8 @@ namespace Sheet_Music_App
             ReorderPiecesButton.IsEnabled = _pieceCards.Count > 1;
             // The project view shows the PDFs of the pieces that aren't hidden, so with none there's nothing to open.
             OpenProjectButton.IsEnabled = _project?.HasMusicToShow() == true;
+            // The PDF has the same pages, so it's the same: nothing to export without them. (And not again until one's done.)
+            ExportPdfMenuItem.IsEnabled = !_exportingPdf && _project?.HasMusicToShow() == true;
             // (Card view has the add card instead.)
             NoPiecesText.Visibility = _pieceCards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (IsNewProject) UpdateAddProjectButton();
@@ -662,7 +664,7 @@ namespace Sheet_Music_App
         }
 
         /// <summary>Says where the project was exported to (with any PDFs it had to leave out), offering to show it.</summary>
-        private async Task ShowExportedAsync(string path, ProjectExportResult result)
+        private Task ShowExportedAsync(string path, ProjectExportResult result)
         {
             var text = $"Saved as {Path.GetFileName(path)}.";
             if (result.MissingPdfs.Count > 0)
@@ -670,13 +672,19 @@ namespace Sheet_Music_App
                 text += "\n\nThese PDFs weren't in the project's folder, so their pieces were exported without them:\n"
                     + string.Join("\n", result.MissingPdfs.Select(pdf => "• " + pdf));
             }
-            var dialog = CreateDialog("Project exported", new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+            return ShowSavedAsync("Project exported", path, text);
+        }
+
+        /// <summary>Says a file was saved, offering to show it in File Explorer.</summary>
+        private async Task ShowSavedAsync(string title, string path, string text)
+        {
+            var dialog = CreateDialog(title, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
                 "Show in folder", "OK", ContentDialogButton.Close);
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
             try
             {
-                // File Explorer, with the project file selected.
+                // File Explorer, with the file selected.
                 Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\""));
             }
             catch (Exception ex)
@@ -685,21 +693,102 @@ namespace Sheet_Music_App
             }
         }
 
+        private bool _exportingPdf;
+
+        /// <summary>
+        /// Export PDF: the project as one PDF, as it's shown when opened (the pieces that aren't hidden, and of their PDFs
+        /// the pages kept), saved where the user picks.
+        /// </summary>
+        private async void ExportPdfMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (_project == null || _storage == null || IsNewProject || _exportingPdf) return;
+            // The PDF's title is the project's name: the one showing, if it's still being edited.
+            await EndTitleEditAsync(save: true);
+
+            var destination = await PickSaveFileAsync(ProjectArchive.SuggestedFileName(_project.Name),
+                ProjectPdfExport.FileExtension, ProjectPdfExport.FileTypeName, "ExportPdf");
+            if (destination == null) return;
+
+            _exportingPdf = true;
+            UpdateCommandStates();
+            try
+            {
+                var projectFolder = await GetProjectFolderAsync();
+                if (projectFolder == null || !Directory.Exists(projectFolder))
+                {
+                    await ShowMessageAsync("Couldn't export the PDF", "The project's folder couldn't be found.");
+                    return;
+                }
+
+                PdfExportResult result;
+                try
+                {
+                    // (Drawings and annotations, once there are any, go in here: an IExportedPageOverlay draws them on.)
+                    result = await ProjectPdfExport.ExportAsync(_project, projectFolder, destination);
+                }
+                catch (Exception ex)
+                {
+                    await ShowMessageAsync("Couldn't export the PDF", ex.Message);
+                    return;
+                }
+
+                await ShowPdfExportedAsync(destination, result);
+            }
+            finally
+            {
+                _exportingPdf = false;
+                UpdateCommandStates();
+            }
+        }
+
+        /// <summary>Says where the PDF was saved, and any PDFs it left out or put in as pictures, offering to show it.</summary>
+        private Task ShowPdfExportedAsync(string path, PdfExportResult result)
+        {
+            var text = result.PageCount == 1
+                ? $"Saved as {Path.GetFileName(path)}, 1 page."
+                : $"Saved as {Path.GetFileName(path)}, {result.PageCount} pages.";
+            if (result.MissingPdfs.Count > 0)
+            {
+                text += "\n\nThese PDFs weren't in the project's folder, so they were left out:\n"
+                    + string.Join("\n", result.MissingPdfs.Select(pdf => "• " + pdf));
+            }
+            if (result.UnreadablePdfs.Count > 0)
+            {
+                text += "\n\nThese PDFs couldn't be read, so they were left out:\n"
+                    + string.Join("\n", result.UnreadablePdfs.Select(pdf => "• " + pdf));
+            }
+            if (result.PicturedPdfs.Count > 0)
+            {
+                text += "\n\nThese PDFs couldn't be copied as they are, so their pages are pictures of them, which can look less sharp zoomed in:\n"
+                    + string.Join("\n", result.PicturedPdfs.Select(pdf => "• " + pdf));
+            }
+            return ShowSavedAsync("PDF exported", path, text);
+        }
+
         /// <summary>
         /// Asks where to save the project file, with File Explorer's save picker: its path, or null if cancelled. It
         /// suggests the project's name, and starts in Downloads, then wherever a project was last exported to.
         /// </summary>
-        private static async Task<string?> PickExportFileAsync(string projectName)
+        private static Task<string?> PickExportFileAsync(string projectName) =>
+            PickSaveFileAsync(ProjectArchive.SuggestedFileName(projectName), ProjectArchive.FileExtension,
+                ProjectArchive.FileTypeName, "ExportProject");
+
+        /// <summary>
+        /// Asks where to save a file, with File Explorer's save picker: its path, or null if cancelled. It starts in
+        /// Downloads, then wherever the last file with this settings identifier was saved.
+        /// </summary>
+        /// <param name="settingsIdentifier">Each kind of file remembers its own last folder (apart from Choose PDF's).</param>
+        private static async Task<string?> PickSaveFileAsync(string suggestedName, string extension, string typeName,
+            string settingsIdentifier)
         {
             var picker = new FileSavePicker
             {
                 SuggestedStartLocation = PickerLocationId.Downloads,
-                SuggestedFileName = ProjectArchive.SuggestedFileName(projectName),
-                DefaultFileExtension = ProjectArchive.FileExtension,
-                // Remembers its own last folder, apart from Choose PDF's.
-                SettingsIdentifier = "ExportProject",
+                SuggestedFileName = suggestedName,
+                DefaultFileExtension = extension,
+                SettingsIdentifier = settingsIdentifier,
             };
-            picker.FileTypeChoices.Add(ProjectArchive.FileTypeName, new List<string> { ProjectArchive.FileExtension });
+            picker.FileTypeChoices.Add(typeName, new List<string> { extension });
             // A desktop app's picker needs its window.
             if (App.AppWindow != null)
             {

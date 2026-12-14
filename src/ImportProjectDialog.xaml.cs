@@ -34,12 +34,32 @@ namespace Sheet_Music_App
         public Project? ImportedProject { get; private set; }
 
         /// <param name="owner">The page it's shown over, whose window and theme it takes.</param>
-        public ImportProjectDialog(FrameworkElement owner)
+        /// <param name="path">A project file to start with, as if chosen with Choose project (one opened from File
+        /// Explorer); null to start with none.</param>
+        public ImportProjectDialog(FrameworkElement owner, string? path = null)
         {
             InitializeComponent();
             ContentPanel.Width = Dialogs.ContentWidth;
             Dialogs.Prepare(this, owner);
             _ = LoadExistingNamesAsync();
+            if (path != null) _ = ChooseFileAsync(path);
+        }
+
+        /// <summary>
+        /// Import project, for Home's button and for project files opened from File Explorer: the dialog over
+        /// <paramref name="owner"/>, starting with <paramref name="path"/> if given. If a project is added, it's listed in
+        /// the navigation pane and its page opened in <paramref name="frame"/>. True if one was.
+        /// </summary>
+        public static async Task<bool> ImportAndOpenAsync(FrameworkElement owner, Frame? frame, string? path = null)
+        {
+            var dialog = new ImportProjectDialog(owner, path);
+            await dialog.ShowAsync();
+            if (dialog.ImportedProject is not Project project) return false;
+
+            // List it in the navigation pane first, so its page's item there is selected.
+            if (MainWindow.Current != null) await MainWindow.Current.PopulateProjectNavItemsAsync(suppressNavigation: true);
+            frame?.Navigate(typeof(ProjectDetailsPage), project.Id.ToString());
+            return true;
         }
 
         private async Task LoadExistingNamesAsync()

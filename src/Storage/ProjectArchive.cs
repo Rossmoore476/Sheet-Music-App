@@ -378,20 +378,20 @@ namespace Sheet_Music_App.Storage
 
         #endregion
 
-        private static Project Clone(Project project) =>
+        internal static Project Clone(Project project) =>
             JsonSerializer.Deserialize<Project>(JsonSerializer.Serialize(project))!;
 
-        private static string DisplayTitle(Piece piece) =>
+        internal static string DisplayTitle(Piece piece) =>
             !string.IsNullOrWhiteSpace(piece.Title) ? piece.Title
             : !string.IsNullOrWhiteSpace(piece.Composer) ? piece.Composer
             : "Untitled piece";
 
-        private static void TryDeleteFile(string path)
+        internal static void TryDeleteFile(string path)
         {
             try { if (File.Exists(path)) File.Delete(path); } catch { /* Leave it. */ }
         }
 
-        private static void TryDeleteEmptyFile(string path)
+        internal static void TryDeleteEmptyFile(string path)
         {
             try { if (File.Exists(path) && new FileInfo(path).Length == 0) File.Delete(path); } catch { /* Leave it. */ }
         }

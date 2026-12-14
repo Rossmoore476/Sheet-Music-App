@@ -35,6 +35,10 @@ namespace Sheet_Music_App
         // currently displayed project id (Tag) when ProjectDetailsPage is shown
         private string? _currentProjectId;
 
+        // Listing the projects and showing the first page, at startup.
+        private readonly System.Threading.Tasks.Task _startup;
+        private bool _closed;
+
         public MainWindow() 
         {
             InitializeComponent();
@@ -50,7 +54,8 @@ namespace Sheet_Music_App
             }
 
             // Populate project nav items dynamically from storage
-            _ = PopulateProjectNavItemsAsync();
+            _startup = PopulateProjectNavItemsAsync();
+            Closed += (_, _) => _closed = true;
 
             // Wire up back handling and navigation tracking so the back button works between pages
             nvSample.BackRequested += NvSample_BackRequested;
@@ -215,6 +220,47 @@ namespace Sheet_Music_App
         private void PresentMode_SizeChanged(object sender, WindowSizeChangedEventArgs args) => ClearTitleBarDragRegion();
 
         #endregion
+
+        /// <summary>
+        /// The project files the app was started to open (from File Explorer): Import project on each, one after another,
+        /// over the first page once it shows. Each one imported opens its page, as Home's Import project does.
+        /// </summary>
+        public async System.Threading.Tasks.Task ImportProjectFilesAsync(IReadOnlyList<string> paths)
+        {
+            try
+            {
+                await _startup;
+            }
+            catch (Exception ex)
+            {
+                // (It went wrong listing the projects; the import can still go ahead.)
+                System.Diagnostics.Debug.WriteLine("Startup failed: " + ex);
+            }
+
+            foreach (var path in paths)
+            {
+                if (await ReadyPageAsync() is not FrameworkElement page) return;
+                await ImportProjectDialog.ImportAndOpenAsync(page, ContentFrame, path);
+            }
+        }
+
+        /// <summary>
+        /// The page showing, once it has loaded and no other dialog is open (only one can be at a time), or null if the
+        /// window closes first.
+        /// </summary>
+        private async System.Threading.Tasks.Task<FrameworkElement?> ReadyPageAsync()
+        {
+            while (!_closed)
+            {
+                if (ContentFrame.Content is FrameworkElement page && page.IsLoaded && page.XamlRoot is XamlRoot root
+                    && !VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.Child is ContentDialog))
+                {
+                    return page;
+                }
+                await System.Threading.Tasks.Task.Delay(100);
+            }
+            return null;
+        }
 
         public async System.Threading.Tasks.Task PopulateProjectNavItemsAsync(bool suppressNavigation = false)
         {
