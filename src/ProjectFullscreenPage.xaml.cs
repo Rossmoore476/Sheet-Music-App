@@ -27,16 +27,25 @@ namespace Sheet_Music_App
         private Guid? _projectId;
 
         private const float ZoomStep = 1.25f;
-        // Match PdfPagesPanel.Padding in the XAML: 24 on the left and right, 24 at the bottom only
-        // (no top padding, so the first page sits right under the ribbon).
-        private const double PagesHorizontalPadding = 48;
-        private const double PagesVerticalPadding = 24;
+        // The room around the pages (DocumentPagesPanel.PagePadding): at the sides, and at the bottom only (no top
+        // padding, so the first page sits right under the ribbon).
+        private static readonly double PagesHorizontalPadding = DocumentPagesPanel.PagePadding.Left + DocumentPagesPanel.PagePadding.Right;
+        private static readonly double PagesVerticalPadding = DocumentPagesPanel.PagePadding.Top + DocumentPagesPanel.PagePadding.Bottom;
 
         private enum FitMode { None, Width, Height }
 
         private double _widestPageWidth;
         private double _tallestPageHeight;
         private FitMode _fitMode = FitMode.Width;
+
+        // View > Document views: one page at a time, or two side by side (down the document while they fit across the
+        // view, and in Fullscreen). View > Page movement: the document scrolls down, or side to side along one row of
+        // pages (two at a time then only in Fullscreen). Both saved for next time.
+        private enum DocumentView { SinglePage, TwoPages }
+        private enum PageMovement { Vertical, SideToSide }
+
+        private DocumentView _documentView;
+        private PageMovement _pageMovement;
 
         private enum RibbonDisplayMode { AlwaysShow, TabsOnly }
 
@@ -72,11 +81,14 @@ namespace Sheet_Music_App
             // (handledEventsToo: the tabs handle their own clicks.)
             RibbonSelectorBar.AddHandler(PointerPressedEvent, new PointerEventHandler(RibbonSelectorBar_PointerPressed), true);
             RibbonSelectorBar.AddHandler(TappedEvent, new TappedEventHandler(RibbonSelectorBar_Tapped), true);
+            // (handledEventsToo: the document marks the wheel handled even when it has nowhere to scroll.)
+            PdfScrollViewer.AddHandler(PointerWheelChangedEvent, new PointerEventHandler(PdfScrollViewer_PointerWheelChanged), true);
             KeyDown += Page_KeyDown;
             PresentViewControl.ExitRequested += PresentView_ExitRequested;
             PresentViewControl.CurrentPageChanged += (_, _) => FocusRendererOnPresentedPages();
 
             SetRibbonDisplayMode(LoadRibbonDisplayMode(), save: false);
+            LoadPageLayout();
         }
 
         private void RibbonSelector_SelectionChanged(Microsoft.UI.Xaml.Controls.SelectorBar sender, Microsoft.UI.Xaml.Controls.SelectorBarSelectionChangedEventArgs? args)
@@ -499,6 +511,205 @@ namespace Sheet_Music_App
 
         #endregion
 
+        #region Document views and page movement
+
+        private void LoadPageLayout()
+        {
+            _documentView = AppSettings.Current.DocumentView == nameof(DocumentView.TwoPages) ? DocumentView.TwoPages : DocumentView.SinglePage;
+            _pageMovement = AppSettings.Current.PageMovement == nameof(PageMovement.SideToSide) ? PageMovement.SideToSide : PageMovement.Vertical;
+            _fitMode = DefaultFitMode;
+            PdfPagesPanel.SideToSide = IsSideToSide;
+            UpdatePageLayoutButtons();
+        }
+
+        private bool IsSideToSide => _pageMovement == PageMovement.SideToSide;
+
+        // Down the document, pages fit to the view's width; side to side, to its height, so the row reads across.
+        private FitMode DefaultFitMode => IsSideToSide ? FitMode.Height : FitMode.Width;
+
+        /// <summary>Shows which are chosen. (Clicking the chosen one would untick it: it's ticked again.)</summary>
+        private void UpdatePageLayoutButtons()
+        {
+            SinglePageButton.IsChecked = _documentView == DocumentView.SinglePage;
+            TwoPagesButton.IsChecked = _documentView == DocumentView.TwoPages;
+            VerticalMovementButton.IsChecked = _pageMovement == PageMovement.Vertical;
+            SideToSideMovementButton.IsChecked = _pageMovement == PageMovement.SideToSide;
+        }
+
+        private void SinglePageButton_Click(object sender, RoutedEventArgs e) => SetDocumentView(DocumentView.SinglePage);
+
+        private void TwoPagesButton_Click(object sender, RoutedEventArgs e) => SetDocumentView(DocumentView.TwoPages);
+
+        private void VerticalMovementButton_Click(object sender, RoutedEventArgs e) => SetPageMovement(PageMovement.Vertical);
+
+        private void SideToSideMovementButton_Click(object sender, RoutedEventArgs e) => SetPageMovement(PageMovement.SideToSide);
+
+        private void SetDocumentView(DocumentView view)
+        {
+            var changed = view != _documentView;
+            _documentView = view;
+            UpdatePageLayoutButtons();
+            if (!changed) return;
+            AppSettings.Current.DocumentView = view.ToString();
+            AppSettings.Current.Save();
+
+            // Side to side the pages are one row either way: the choice is for Fullscreen.
+            if (IsSideToSide) return;
+            // Two pages: zoomed so two fit across (fit to height keeps a whole row in view); one page: back to the width
+            // of one.
+            ApplyFit(_fitMode == FitMode.Height ? FitMode.Height : FitMode.Width);
+        }
+
+        private void SetPageMovement(PageMovement movement)
+        {
+            if (movement == _pageMovement)
+            {
+                UpdatePageLayoutButtons();
+                return;
+            }
+            // The page being read stays the one in view, now at the start of the view.
+            var page = GetCurrentPageIndex();
+            _pageMovement = movement;
+            UpdatePageLayoutButtons();
+            AppSettings.Current.PageMovement = movement.ToString();
+            AppSettings.Current.Save();
+
+            PdfPagesPanel.SideToSide = IsSideToSide;
+            UpdateLayout();
+            if (page >= 0) ApplyFit(DefaultFitMode, startPage: page);
+            else _fitMode = DefaultFitMode;
+        }
+
+        // Two pages to a row down the document, as far as the pages go (two at least).
+        private bool TwoToARow => !IsSideToSide && _documentView == DocumentView.TwoPages && _documentPages.Count > 1;
+
+        // Two of the widest page side by side (borders included), and the room around and between them.
+        private double TwoPagesWidth => 2 * (_widestPageWidth + 2) + DocumentPagesPanel.Spacing + PagesHorizontalPadding;
+
+        /// <summary>Pages to a row at this zoom: two, if chosen and they fit across the view; otherwise one.</summary>
+        private int ColumnsAt(float zoom) => TwoToARow && TwoPagesWidth * zoom <= PdfScrollViewer.ViewportWidth + 0.5 ? 2 : 1;
+
+        /// <summary>Lays the pages out one or two to a row, as they'll fit at this zoom.</summary>
+        private void SetColumnsFor(float zoom)
+        {
+            var columns = ColumnsAt(zoom);
+            if (columns == PdfPagesPanel.Columns) return;
+            PdfPagesPanel.Columns = columns;
+            UpdateLayout();
+        }
+
+        /// <summary>
+        /// After the user zooms or the view changes size: lays the pages out one or two to a row as they now fit, keeping
+        /// the place being read in the middle of the view. True if they moved.
+        /// </summary>
+        private bool UpdateColumns()
+        {
+            var zoom = PdfScrollViewer.ZoomFactor;
+            if (ColumnsAt(zoom) == PdfPagesPanel.Columns) return false;
+            var anchor = GetViewAnchor();
+            SetColumnsFor(zoom);
+            if (anchor is ViewAnchor at) ShowAnchor(at, zoom);
+            return true;
+        }
+
+        /// <summary>A place in the document: on which page, and how far across and down it (0 to 1).</summary>
+        private readonly record struct ViewAnchor(int Page, double Across, double Down);
+
+        /// <summary>Where the middle of the view is, or null if there are no pages.</summary>
+        private ViewAnchor? GetViewAnchor()
+        {
+            var index = GetCurrentPageIndex();
+            if (index < 0) return null;
+            var card = _documentPages[index].Card;
+            var view = ViewOnPages();
+            return new ViewAnchor(index,
+                Fraction(view.X + view.Width / 2, card.ActualOffset.X, card.ActualWidth),
+                Fraction(view.Y + view.Height / 2, card.ActualOffset.Y, card.ActualHeight));
+        }
+
+        private static double Fraction(double at, double start, double length) =>
+            length > 0 ? Math.Clamp((at - start) / length, 0, 1) : 0.5;
+
+        /// <summary>Puts that place in the middle of the view, at this zoom (as near as the document's edges allow).</summary>
+        private void ShowAnchor(ViewAnchor anchor, float zoom)
+        {
+            var card = _documentPages[anchor.Page].Card;
+            var x = ClampOffset((card.ActualOffset.X + anchor.Across * card.ActualWidth) * zoom - PdfScrollViewer.ViewportWidth / 2,
+                PdfPagesPanel.ActualWidth * zoom, PdfScrollViewer.ViewportWidth);
+            var y = ClampOffset((card.ActualOffset.Y + anchor.Down * card.ActualHeight) * zoom - PdfScrollViewer.ViewportHeight / 2,
+                PdfPagesPanel.ActualHeight * zoom, PdfScrollViewer.ViewportHeight);
+            FocusRenderer(IsSideToSide ? x : y, zoom);
+            PdfScrollViewer.ChangeView(x, y, zoom, disableAnimation: true);
+        }
+
+        /// <summary>Shows a page at the start of the view (top, or left side to side) at this zoom.</summary>
+        private void ShowPageStart(int index, float zoom)
+        {
+            SetColumnsFor(zoom);
+            var card = _documentPages[index].Card;
+            var width = PdfPagesPanel.ActualWidth * zoom;
+            var height = PdfPagesPanel.ActualHeight * zoom;
+            double x, y;
+            if (IsSideToSide)
+            {
+                x = ClampOffset(PageStart(card) * zoom, width, PdfScrollViewer.ViewportWidth);
+                y = 0;
+            }
+            else
+            {
+                // (Centred across, if the pages are wider than the view.)
+                x = ClampOffset((width - PdfScrollViewer.ViewportWidth) / 2, width, PdfScrollViewer.ViewportWidth);
+                y = ClampOffset(PageStart(card) * zoom, height, PdfScrollViewer.ViewportHeight);
+            }
+            FocusRenderer(IsSideToSide ? x : y, zoom);
+            PdfScrollViewer.ChangeView(x, y, zoom, disableAnimation: true);
+        }
+
+        private static double ClampOffset(double offset, double extent, double viewport) =>
+            Math.Clamp(offset, 0, Math.Max(0, extent - viewport));
+
+        /// <summary>
+        /// Where a page starts along the way the document scrolls (unzoomed): its top, or side to side the gap before its
+        /// left side, so the page is shown with a little room before it rather than hard against the edge.
+        /// </summary>
+        private double PageStart(FrameworkElement card) =>
+            IsSideToSide ? Math.Max(0, card.ActualOffset.X - DocumentPagesPanel.Spacing) : card.ActualOffset.Y;
+
+        /// <summary>From <see cref="PageStart"/> to the page's far edge.</summary>
+        private double PageLength(FrameworkElement card) =>
+            IsSideToSide ? card.ActualOffset.X + card.ActualWidth - PageStart(card) : card.ActualHeight;
+
+        // How far a notch of the mouse wheel moves the pages side to side (zoomed DIPs), and where the last notches
+        // are taking the view (so quick notches add up rather than each starting from part way).
+        private const double WheelNotchDistance = 120;
+        private double? _wheelTarget;
+
+        /// <summary>
+        /// Side to side, the mouse wheel moves along the row while the pages fit the view's height, as Windows leaves it
+        /// unused then. (Zoomed in further, it scrolls down the page as usual. Shift+wheel or tilting the wheel goes
+        /// sideways, and Ctrl+wheel zooms, by themselves.)
+        /// </summary>
+        private void PdfScrollViewer_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+        {
+            if (!IsSideToSide || PdfScrollViewer.ScrollableHeight > 0.5 || e.KeyModifiers != VirtualKeyModifiers.None) return;
+            var point = e.GetCurrentPoint(PdfScrollViewer);
+            if (point.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse || point.Properties.IsHorizontalMouseWheel) return;
+
+            // Up (away) goes back towards the first page, down on towards the last.
+            var from = _wheelTarget ?? PdfScrollViewer.HorizontalOffset;
+            var to = Math.Clamp(from - point.Properties.MouseWheelDelta / 120.0 * WheelNotchDistance, 0, PdfScrollViewer.ScrollableWidth);
+            _wheelTarget = to;
+            PdfScrollViewer.ChangeView(to, null, null, disableAnimation: false);
+            e.Handled = true;
+        }
+
+        // The view along the way the document scrolls: how far it's scrolled, how long it is, and how far it can go.
+        private double ScrollOffset => IsSideToSide ? PdfScrollViewer.HorizontalOffset : PdfScrollViewer.VerticalOffset;
+        private double ViewportLength => IsSideToSide ? PdfScrollViewer.ViewportWidth : PdfScrollViewer.ViewportHeight;
+        private double ScrollableLength => IsSideToSide ? PdfScrollViewer.ScrollableWidth : PdfScrollViewer.ScrollableHeight;
+
+        #endregion
+
         #region Present view
 
         private void PresentButton_Click(object sender, RoutedEventArgs e) => EnterPresentView();
@@ -509,7 +720,7 @@ namespace Sheet_Music_App
             // Nothing to present without pages.
             if (_documentPages.Count == 0 || PresentViewControl.Visibility == Visibility.Visible) return;
 
-            var startPage = GetCurrentPage() is FrameworkElement page ? PdfPagesPanel.Children.IndexOf(page) : 0;
+            var startPage = GetCurrentPageIndex();
             HideRibbonOverlay();
             MainWindow.Current?.EnterPresentMode();
 
@@ -521,7 +732,8 @@ namespace Sheet_Music_App
                 _documentPages.Count,
                 i => _documentPages[i].Bitmap,
                 i => _documentPages[i].Bitmap == null && !_documentPages[i].Failed,
-                Math.Max(0, startPage));
+                Math.Max(0, startPage),
+                twoPages: _documentView == DocumentView.TwoPages);
             PresentViewControl.Visibility = Visibility.Visible;
             FocusRendererOnPresentedPages();
 
@@ -541,16 +753,14 @@ namespace Sheet_Music_App
             EditorView.Visibility = Visibility.Visible;
             MainWindow.Current?.ExitPresentMode();
 
-            // Come back to the page that was being presented, at the top of the view. Lay out at the
+            // Come back to the page that was being presented, at the top (or left) of the view. Lay out at the
             // restored window size first, so a fit-to-width or fit-to-height zoom is worked out for the
             // size the document now has.
             UpdateLayout();
-            if (page < PdfPagesPanel.Children.Count && PdfPagesPanel.Children[page] is FrameworkElement pageElement)
+            if (page < _documentPages.Count)
             {
-                var zoom = GetFitZoomFactor(_fitMode) ?? PdfScrollViewer.ZoomFactor;
-                var offset = Math.Clamp(pageElement.ActualOffset.Y * zoom, 0, PdfScrollViewer.ScrollableHeight);
-                FocusRenderer(offset);
-                PdfScrollViewer.ChangeView(null, offset, zoom, disableAnimation: true);
+                if (GetFitZoomFactor(_fitMode) != null) ApplyFit(_fitMode, startPage: page);
+                else ShowPageStart(page, PdfScrollViewer.ZoomFactor);
             }
             PresentButton.Focus(FocusState.Programmatic);
         }
@@ -613,21 +823,31 @@ namespace Sheet_Music_App
         private float ClampZoom(double zoom) =>
             (float)Math.Clamp(zoom, PdfScrollViewer.MinZoomFactor, PdfScrollViewer.MaxZoomFactor);
 
-        private void ApplyFit(FitMode mode)
+        /// <summary>
+        /// Zooms to fit pages to the view, and keeps them fitted as the view changes size. Fit to height shows the whole
+        /// of the page being read, in the middle; fit to width keeps the place on it. Or, given <paramref name="startPage"/>,
+        /// that page's start (top, or left side to side).
+        /// </summary>
+        private void ApplyFit(FitMode mode, int? startPage = null)
         {
             _fitMode = mode;
             if (GetFitZoomFactor(mode) is not float zoom) return;
 
-            if (mode == FitMode.Height && GetCurrentPage() is FrameworkElement page)
+            if (startPage is int page)
             {
-                // Centre the page the user is currently reading so the whole page is on screen.
-                var horizontal = Math.Max(0, (PdfPagesPanel.ActualWidth * zoom - PdfScrollViewer.ViewportWidth) / 2);
-                var vertical = Math.Max(0, (page.ActualOffset.Y + page.ActualHeight / 2) * zoom - PdfScrollViewer.ViewportHeight / 2);
-                PdfScrollViewer.ChangeView(horizontal, vertical, zoom, disableAnimation: true);
+                ShowPageStart(page, zoom);
+                return;
+            }
+            // (Where it is now, before the pages perhaps move to fit one or two to a row at this zoom.)
+            var anchor = GetViewAnchor();
+            SetColumnsFor(zoom);
+            if (anchor is ViewAnchor at)
+            {
+                ShowAnchor(mode == FitMode.Height ? at with { Across = 0.5, Down = 0.5 } : at with { Across = 0.5 }, zoom);
             }
             else
             {
-                ZoomTo(zoom, disableAnimation: true);
+                PdfScrollViewer.ChangeView(null, null, zoom, disableAnimation: true);
             }
         }
 
@@ -637,8 +857,10 @@ namespace Sheet_Music_App
             switch (mode)
             {
                 case FitMode.Width:
+                    // Two pages: two across (the zoom where they first fit side by side).
                     viewport = PdfScrollViewer.ViewportWidth;
-                    content = _widestPageWidth + PagesHorizontalPadding;
+                    // (Pages have a 1px border each side.)
+                    content = TwoToARow ? TwoPagesWidth : _widestPageWidth + 2 + PagesHorizontalPadding;
                     break;
                 case FitMode.Height:
                     viewport = PdfScrollViewer.ViewportHeight;
@@ -653,19 +875,39 @@ namespace Sheet_Music_App
             return ClampZoom(viewport / content);
         }
 
-        /// <summary>The page under the vertical centre of the viewport.</summary>
-        private FrameworkElement? GetCurrentPage()
+        /// <summary>
+        /// The page being read: down the document, the one under the middle of the view (the first of a row of two); side
+        /// to side, where more than one is in view, the first at least half in view (or filling half of it). -1 if there
+        /// are no pages.
+        /// </summary>
+        private int GetCurrentPageIndex()
         {
-            var centreY = (PdfScrollViewer.VerticalOffset + PdfScrollViewer.ViewportHeight / 2) / PdfScrollViewer.ZoomFactor;
-            FrameworkElement? last = null;
-            foreach (var child in PdfPagesPanel.Children)
+            if (_documentPages.Count == 0) return -1;
+            var view = ViewOnPages();
+            if (IsSideToSide)
             {
-                if (child is not FrameworkElement page) continue;
-                if (centreY < page.ActualOffset.Y + page.ActualHeight + PdfPagesPanel.Spacing) return page;
-                last = page;
+                for (int i = 0; i < _documentPages.Count; i++)
+                {
+                    var card = _documentPages[i].Card;
+                    var start = card.ActualOffset.X;
+                    var end = start + card.ActualWidth;
+                    var inView = Math.Min(end, view.Right) - Math.Max(start, view.Left);
+                    if (inView >= Math.Min(card.ActualWidth, view.Width) / 2) return i;
+                }
             }
-            return last;
+            var centre = view.Y + view.Height / 2;
+            for (int i = 0; i < _documentPages.Count; i++)
+            {
+                var card = _documentPages[i].Card;
+                if (centre < card.ActualOffset.Y + card.ActualHeight + DocumentPagesPanel.Spacing) return i;
+            }
+            return _documentPages.Count - 1;
         }
+
+        /// <summary>What's in view, where it is on the pages (unzoomed, as the pages' ActualOffsets are).</summary>
+        private Windows.Foundation.Rect ViewOnPages() =>
+            PdfScrollViewer.TransformToVisual(PdfPagesPanel).TransformBounds(
+                new Windows.Foundation.Rect(0, 0, PdfScrollViewer.ViewportWidth, PdfScrollViewer.ViewportHeight));
 
         private void ZoomTo(float targetZoom, bool disableAnimation)
         {
@@ -700,34 +942,43 @@ namespace Sheet_Music_App
                 _fitMode = FitMode.None;
             }
 
+            // Wheeled there (or stopped on the way).
+            if (!e.IsIntermediate) _wheelTarget = null;
+
+            // Two pages: zoomed in too far for two across, or back out far enough, by the user (a fit does this itself).
+            if (!e.IsIntermediate && UpdateColumns()) return;
+
             // The renderer follows the view, except on the way to a jump's target (until it's there).
             if (_scrollingToTarget)
             {
                 if (e.IsIntermediate) return;
                 _scrollingToTarget = false;
             }
-            if (PresentViewControl.Visibility != Visibility.Visible) FocusRenderer(PdfScrollViewer.VerticalOffset);
+            if (PresentViewControl.Visibility != Visibility.Visible) FocusRenderer(ScrollOffset);
         }
 
-        /// <summary>Has the renderer work on the pages in view with the document scrolled this far (zoomed DIPs).</summary>
-        private void FocusRenderer(double verticalOffset)
+        /// <summary>
+        /// Has the renderer work on the pages in view with the document scrolled this far (zoomed DIPs, down the document
+        /// or across it side to side), at this zoom (the view's, if not given).
+        /// </summary>
+        private void FocusRenderer(double offset, float? zoomFactor = null)
         {
             if (_renderer == null || _documentPages.Count == 0) return;
-            var zoom = PdfScrollViewer.ZoomFactor;
-            var top = verticalOffset / zoom;
-            var bottom = (verticalOffset + PdfScrollViewer.ViewportHeight) / zoom;
+            var zoom = zoomFactor ?? PdfScrollViewer.ZoomFactor;
+            var start = offset / zoom;
+            var end = (offset + ViewportLength) / zoom;
 
-            // The first page whose bottom is below the top of the view (the pages are in order, so a binary search).
+            // The first page that ends past the start of the view (the pages are in order, so a binary search).
             int low = 0, high = _documentPages.Count - 1;
             while (low < high)
             {
                 var mid = (low + high) / 2;
                 var card = _documentPages[mid].Card;
-                if (card.ActualOffset.Y + card.ActualHeight < top) low = mid + 1;
+                if (PageStart(card) + PageLength(card) < start) low = mid + 1;
                 else high = mid;
             }
             var last = low;
-            while (last + 1 < _documentPages.Count && _documentPages[last + 1].Card.ActualOffset.Y <= bottom) last++;
+            while (last + 1 < _documentPages.Count && PageStart(_documentPages[last + 1].Card) <= end) last++;
             _renderer.Focus(low, last);
         }
 
@@ -735,10 +986,19 @@ namespace Sheet_Music_App
         {
             UpdateDocumentClip();
 
-            // Keep the chosen fit as the window resizes, until the user picks their own zoom.
+            // Its first size: the pages, if they're in already, were fitted for it when they were laid out. (Fitting
+            // again now could start from the zoom that's still on its way, and leave the view part way down the page.)
+            if (e.PreviousSize.Width == 0 || e.PreviousSize.Height == 0) return;
+
+            // Keep the chosen fit as the window resizes, until the user picks their own zoom. (Either way, two pages
+            // go one to a row when the view gets too narrow for both.)
             if (_fitMode != FitMode.None)
             {
                 ApplyFit(_fitMode);
+            }
+            else
+            {
+                UpdateColumns();
             }
         }
 
@@ -781,9 +1041,10 @@ namespace Sheet_Music_App
 
         #region Jump
 
-        private void JumpToTopButton_Click(object sender, RoutedEventArgs e) => ScrollToVertical(0);
+        // (Side to side: the first page and the last.)
+        private void JumpToTopButton_Click(object sender, RoutedEventArgs e) => ScrollTo(0);
 
-        private void JumpToBottomButton_Click(object sender, RoutedEventArgs e) => ScrollToVertical(PdfScrollViewer.ScrollableHeight);
+        private void JumpToBottomButton_Click(object sender, RoutedEventArgs e) => ScrollTo(ScrollableLength);
 
         private void JumpToPieceFlyout_Opening(object sender, object e)
         {
@@ -822,19 +1083,21 @@ namespace Sheet_Music_App
         {
             if (!_pieceFirstPages.TryGetValue(piece, out var firstPage)) return;
 
-            // Page offsets are unzoomed, relative to the pages panel (which has no top padding);
-            // scroll offsets are zoomed. Line the top of the piece up with the top of the viewport.
-            ScrollToVertical(firstPage.ActualOffset.Y * PdfScrollViewer.ZoomFactor);
+            // Page offsets are unzoomed, relative to the pages panel; scroll offsets are zoomed. Line the start of the
+            // piece up with the top (or left) of the viewport.
+            ScrollTo(PageStart(firstPage) * PdfScrollViewer.ZoomFactor);
         }
 
-        private void ScrollToVertical(double offset)
+        /// <summary>Scrolls this far (zoomed DIPs) down the document, or across it side to side.</summary>
+        private void ScrollTo(double offset)
         {
-            var clamped = Math.Clamp(offset, 0, PdfScrollViewer.ScrollableHeight);
+            var clamped = Math.Clamp(offset, 0, ScrollableLength);
             // Render where it's going first, not the pages it scrolls past. (If it's there already, there'll be no
             // scrolling to wait for.)
             FocusRenderer(clamped);
-            _scrollingToTarget = Math.Abs(clamped - PdfScrollViewer.VerticalOffset) > 1;
-            PdfScrollViewer.ChangeView(null, clamped, null, disableAnimation: false);
+            _scrollingToTarget = Math.Abs(clamped - ScrollOffset) > 1;
+            if (IsSideToSide) PdfScrollViewer.ChangeView(clamped, null, null, disableAnimation: false);
+            else PdfScrollViewer.ChangeView(null, clamped, null, disableAnimation: false);
 
             // In "Show tabs only" mode the open ribbon covers the top of the document,
             // which is exactly where a jump lands, so close it.
@@ -916,7 +1179,7 @@ namespace Sheet_Music_App
             PdfPagesPanel.Children.Clear();
             _widestPageWidth = 0;
             _tallestPageHeight = 0;
-            _fitMode = FitMode.Width;
+            _fitMode = DefaultFitMode;
             _pieces.Clear();
             // Hidden pieces aren't shown (or listed to jump to).
             _pieces.AddRange(proj.Pieces.Where(p => !p.IsHidden));
@@ -941,8 +1204,8 @@ namespace Sheet_Music_App
             UpdateLayout();
             _renderer = new PageRenderer(_documentPages);
             _renderer.PageShown += Renderer_PageShown;
-            ApplyFit(_fitMode);
-            FocusRenderer(PdfScrollViewer.VerticalOffset);
+            ApplyFit(_fitMode, startPage: 0);
+            FocusRenderer(ScrollOffset);
             _renderer.Start();
         }
 
@@ -1046,7 +1309,6 @@ namespace Sheet_Music_App
                 RequestedTheme = ElementTheme.Light,
                 BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
                 BorderThickness = new Thickness(1),
-                HorizontalAlignment = HorizontalAlignment.Center,
             };
             return new DocumentPage(pdfDoc, pageIndex, piece, size, card, image, loadingRing);
         }

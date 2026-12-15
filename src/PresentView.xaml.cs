@@ -15,7 +15,8 @@ namespace Sheet_Music_App
     /// Shows one page at a time, fitted to the window, and turns in half-page steps so the music
     /// never jumps: turning forward from page n first replaces only the top half with the top half
     /// of page n + 1 (the bottom half of page n stays to be finished), then the next turn shows all
-    /// of page n + 1.
+    /// of page n + 1. Or two pages side by side, turned a page at a time the same way: each turn
+    /// replaces the page already read with the next (1 | 2, then 3 | 2, then 3 | 4).
     /// </summary>
     public sealed partial class PresentView : UserControl
     {
@@ -66,8 +67,12 @@ namespace Sheet_Music_App
         private Func<int, ImageSource?> _pageImage = _ => null;
         private Func<int, bool> _isPageLoading = _ => false;
 
-        // Where we are, in half-page steps: 2n shows all of page n, and 2n + 1 is the half turn
-        // from page n to page n + 1 (top half of page n + 1 above the bottom half of page n).
+        // Two pages side by side (if there are two).
+        private bool _twoPages;
+
+        // Where we are. One page: in half-page steps, 2n shows all of page n, and 2n + 1 is the half
+        // turn from page n to page n + 1 (top half of page n + 1 above the bottom half of page n).
+        // Two pages: the first of the two shown, n (with n + 1).
         private int _position;
 
         public PresentView()
@@ -96,21 +101,31 @@ namespace Sheet_Music_App
         /// <summary>Raised on each turn, so the pages around the new one can be got ready.</summary>
         public event EventHandler? CurrentPageChanged;
 
-        /// <summary>The page being read: page n both when it is shown whole and during the half turn to page n + 1.</summary>
-        public int CurrentPage => _position / 2;
+        /// <summary>
+        /// The page being read: page n both when it is shown whole and during the half turn to page n + 1;
+        /// with two pages, the first of the two (n, while n + 1 waits beside it).
+        /// </summary>
+        public int CurrentPage => _twoPages ? _position : _position / 2;
 
-        private bool IsHalfTurn => _position % 2 == 1;
+        private bool IsHalfTurn => !_twoPages && _position % 2 == 1;
 
-        /// <summary>Starts at the whole of <paramref name="startPage"/>.</summary>
+        // The last place to turn to: the last page whole, or the last two pages.
+        private int LastPosition => _twoPages ? _pageCount - 2 : 2 * (_pageCount - 1);
+
+        /// <summary>Starts at the whole of <paramref name="startPage"/> (with the page after it, two at a time).</summary>
         /// <param name="pageCount">How many pages the document has.</param>
         /// <param name="pageImage">A page's picture (from 0), or null if it isn't rendered yet.</param>
         /// <param name="isPageLoading">Whether a page is still on its way (rather than one that couldn't be rendered).</param>
-        public void Show(int pageCount, Func<int, ImageSource?> pageImage, Func<int, bool> isPageLoading, int startPage)
+        /// <param name="twoPages">Two pages side by side (if there are two), rather than one.</param>
+        public void Show(int pageCount, Func<int, ImageSource?> pageImage, Func<int, bool> isPageLoading, int startPage, bool twoPages)
         {
             _pageCount = pageCount;
             _pageImage = pageImage;
             _isPageLoading = isPageLoading;
-            _position = 2 * Math.Clamp(startPage, 0, Math.Max(0, pageCount - 1));
+            _twoPages = twoPages && pageCount > 1;
+            _position = _twoPages
+                ? Math.Clamp(startPage, 0, pageCount - 2)
+                : 2 * Math.Clamp(startPage, 0, Math.Max(0, pageCount - 1));
             UpdatePages();
         }
 
@@ -122,18 +137,21 @@ namespace Sheet_Music_App
             _isPageLoading = _ => false;
             LowerPageImage.Source = null;
             UpperPageImage.Source = null;
+            LeftPageImage.Source = null;
+            RightPageImage.Source = null;
         }
 
         /// <summary>A page's picture is in: shows it, if it's one being shown.</summary>
         public void RefreshPage(int page)
         {
-            if (page == CurrentPage || (IsHalfTurn && page == CurrentPage + 1)) UpdatePages();
+            if (page == CurrentPage || ((_twoPages || IsHalfTurn) && page == CurrentPage + 1)) UpdatePages();
         }
 
         public void TurnForward()
         {
-            // The last page can be shown whole, but there's no next page to half turn to.
-            if (_position >= 2 * (_pageCount - 1)) return;
+            // The last page can be shown whole, but there's no next page to half turn to (or, two at a time, the last
+            // two are shown).
+            if (_position >= LastPosition) return;
             _position++;
             UpdatePages();
             CurrentPageChanged?.Invoke(this, EventArgs.Empty);
@@ -149,6 +167,14 @@ namespace Sheet_Music_App
 
         private void UpdatePages()
         {
+            TwoPagesPanel.Visibility = _twoPages ? Visibility.Visible : Visibility.Collapsed;
+            LowerPageImage.Visibility = _twoPages ? Visibility.Collapsed : Visibility.Visible;
+            if (_twoPages)
+            {
+                UpdateTwoPages();
+                return;
+            }
+
             var page = CurrentPage;
             var lower = page < _pageCount ? _pageImage(page) : null;
             LowerPageImage.Source = lower;
@@ -166,6 +192,30 @@ namespace Sheet_Music_App
             PageLoadingRing.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
 
             UpdateHalfTurnClips();
+        }
+
+        /// <summary>
+        /// Two pages: the one being read and the next, each on its own side (the first, third, ... page on the left), so
+        /// a turn swaps out only the page that's been read.
+        /// </summary>
+        private void UpdateTwoPages()
+        {
+            UpperPageImage.Visibility = Visibility.Collapsed;
+            HalfTurnDivider.Visibility = Visibility.Collapsed;
+            LowerPageImage.Source = null;
+            UpperPageImage.Source = null;
+
+            var first = _position;
+            var second = first + 1;
+            var (left, right) = first % 2 == 0 ? (first, second) : (second, first);
+            var leftImage = _pageImage(left);
+            var rightImage = _pageImage(right);
+            LeftPageImage.Source = leftImage;
+            RightPageImage.Source = rightImage;
+
+            var waiting = (leftImage == null && _isPageLoading(left)) || (rightImage == null && _isPageLoading(right));
+            PageLoadingRing.IsActive = waiting;
+            PageLoadingRing.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void PageImage_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateHalfTurnClips();

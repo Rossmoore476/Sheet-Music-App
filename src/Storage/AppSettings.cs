@@ -32,6 +32,12 @@ namespace Sheet_Music_App.Storage
         /// <summary>How the project page lists the pieces: "Details", or cards (null or "Cards").</summary>
         public string? PieceView { get; set; }
 
+        /// <summary>How the open project shows its pages (View > Document views): one at a time (null or "SinglePage") or "TwoPages".</summary>
+        public string? DocumentView { get; set; }
+
+        /// <summary>Which way the open project's pages scroll (View > Page movement): down (null or "Vertical") or "SideToSide".</summary>
+        public string? PageMovement { get; set; }
+
         /// <summary>The settings, loaded from disk the first time they're needed.</summary>
         public static AppSettings Current => _current ??= Load();
 

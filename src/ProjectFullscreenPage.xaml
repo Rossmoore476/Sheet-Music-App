@@ -61,8 +61,9 @@
             <Style x:Key="RibbonTabItemStyle" TargetType="SelectorBarItem">
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
-                <!-- 14 above the name, room for the line under it; 10 each side, so names are 20 apart as in Word. -->
-                <Setter Property="Padding" Value="10,14,10,0" />
+                <!-- 6 above the name (as File's), room for the line under it; 10 each side, so names are 20 apart as in
+                     Word. -->
+                <Setter Property="Padding" Value="10,6,10,0" />
                 <Setter Property="HorizontalAlignment" Value="Left" />
                 <Setter Property="VerticalAlignment" Value="Stretch" />
                 <Setter Property="FocusVisualMargin" Value="0" />
@@ -199,6 +200,103 @@
                 <Setter Property="VerticalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+
+            <!-- Large ribbon choice (one of a set, as Word's views): like a large command until chosen, when it stays
+                 lightly filled and outlined, as in Word, rather than taking the accent colour as a ToggleButton does.
+                 Its own template, so the chosen look needs no brushes overridden on each button. -->
+            <Style x:Key="RibbonLargeToggleButtonStyle" TargetType="ToggleButton">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                <Setter Property="MinWidth" Value="56" />
+                <Setter Property="Padding" Value="6,4" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+                <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+                <Setter Property="FontWeight" Value="Normal" />
+                <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+                <Setter Property="FocusVisualMargin" Value="-3" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <ContentPresenter x:Name="ContentPresenter"
+                                              Background="{TemplateBinding Background}"
+                                              BorderBrush="{TemplateBinding BorderBrush}"
+                                              BorderThickness="{TemplateBinding BorderThickness}"
+                                              CornerRadius="{TemplateBinding CornerRadius}"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              ContentTransitions="{TemplateBinding ContentTransitions}"
+                                              Foreground="{TemplateBinding Foreground}"
+                                              Padding="{TemplateBinding Padding}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              AutomationProperties.AccessibilityView="Raw">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <!-- Chosen: filled and outlined; lighter while hovered and pressed, as WinUI's
+                                             checked buttons do. -->
+                                        <VisualState x:Name="Checked">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource ControlAltFillColorQuarternaryBrush}" />
+                                                <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource SurfaceStrokeColorDefaultBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedPointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource ControlAltFillColorTertiaryBrush}" />
+                                                <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource SurfaceStrokeColorDefaultBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedPressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource ControlAltFillColorSecondaryBrush}" />
+                                                <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource SurfaceStrokeColorDefaultBrush}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedDisabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource ControlAltFillColorQuarternaryBrush}" />
+                                                <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource SurfaceStrokeColorDefaultBrush}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </ContentPresenter>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- A large ribbon command's caption, under its icon -->
+            <Style x:Key="RibbonLargeCaptionStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="TextAlignment" Value="Center" />
             </Style>
 
             <!-- TextBox without the built-in clear ("x") button, which would cover most of the narrow
@@ -471,9 +569,10 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Tab bar. No padding along the bottom: the tabs reach down to the ribbon, as in Word, with the line
-                 under the open tab's name 5 above it. -->
-            <Grid Grid.Row="0" Padding="12,12,12,0">
+            <!-- Tab bar. A little room at the top: File, the tabs and Present start 8 below the title bar (the bottom of
+                 the window buttons). No padding along the bottom: the tabs reach down to the ribbon, as in Word, with the
+                 line under the open tab's name 5 above it. -->
+            <Grid Grid.Row="0" Padding="12,8,12,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -482,8 +581,8 @@
 
                 <!-- Left area: File button and selector bar, touching -->
                 <StackPanel Orientation="Horizontal" Grid.Column="0">
-                    <!-- File button with dropdown. 8 down, so its name lines up with the tabs' names (14 down in theirs). -->
-                    <Button x:Name="FileButton" Content="File" Style="{StaticResource RibbonFileButtonStyle}" Margin="0,8,0,0">
+                    <!-- File button with dropdown. Its name lines up with the tabs' names (6 down in both). -->
+                    <Button x:Name="FileButton" Content="File" Style="{StaticResource RibbonFileButtonStyle}">
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedLeft">
                                 <MenuFlyoutItem Text="Go to home" Click="GoHomeMenuItem_Click">
@@ -538,8 +637,8 @@
                            TextWrapping="NoWrap"
                            Text="Project" />
 
-                <!-- Right area: Present button -->
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Grid.Column="2">
+                <!-- Right area: Present button, its top level with File's -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Grid.Column="2">
                     <Button x:Name="PresentButton" Content="Present" Click="PresentButton_Click" />
                 </StackPanel>
             </Grid>
@@ -601,6 +700,55 @@
 
                                 <!-- View tab -->
                                 <StackPanel x:Name="ViewRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Collapsed">
+                                    <!-- Document views group: one page or two at a time (one is always chosen), and
+                                         Fullscreen, as Present does. Side to side, the document is one row either way:
+                                         the choice is then only for Fullscreen. -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
+                                            <ToggleButton x:Name="SinglePageButton"
+                                                          Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                                          IsChecked="True"
+                                                          ToolTipService.ToolTip="Show one page at a time"
+                                                          AutomationProperties.Name="Single page"
+                                                          Click="SinglePageButton_Click">
+                                                <StackPanel Spacing="4">
+                                                    <FontIcon Glyph="&#xE7C3;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="Single page" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                </StackPanel>
+                                            </ToggleButton>
+
+                                            <ToggleButton x:Name="TwoPagesButton"
+                                                          Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                                          ToolTipService.ToolTip="Show two pages side by side (one, when zoomed in too far for two)"
+                                                          AutomationProperties.Name="Two pages"
+                                                          Click="TwoPagesButton_Click">
+                                                <StackPanel Spacing="4">
+                                                    <FontIcon Glyph="&#xE89A;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="Two pages" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                </StackPanel>
+                                            </ToggleButton>
+
+                                            <Button x:Name="FullscreenButton"
+                                                    Style="{StaticResource RibbonLargeButtonStyle}"
+                                                    ToolTipService.ToolTip="Show the music full screen, as Present does"
+                                                    AutomationProperties.Name="Fullscreen"
+                                                    Click="PresentButton_Click">
+                                                <StackPanel Spacing="4">
+                                                    <FontIcon Glyph="&#xE740;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="Fullscreen" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+
+                                        <TextBlock Grid.Row="1" Text="Document views" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
                                     <!-- Zoom group -->
                                     <Grid Style="{StaticResource RibbonGroupStyle}">
                                         <Grid.RowDefinitions>
@@ -750,6 +898,47 @@
                                         <TextBlock Grid.Row="1" Text="Jump" Style="{StaticResource RibbonGroupLabelStyle}" />
                                     </Grid>
                                     <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
+                                    <!-- Page movement group: which way the document scrolls (one is always chosen). Not
+                                         for Fullscreen, which turns pages. -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
+                                            <ToggleButton x:Name="VerticalMovementButton"
+                                                          Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                                          IsChecked="True"
+                                                          ToolTipService.ToolTip="Scroll up and down through the pages"
+                                                          AutomationProperties.Name="Vertical"
+                                                          Click="VerticalMovementButton_Click">
+                                                <StackPanel Spacing="4">
+                                                    <!-- A page with an up-and-down arrow on it -->
+                                                    <PathIcon HorizontalAlignment="Center" Width="24" Height="24"
+                                                              Data="F0 M5,1.5 H19 V22.5 H5 Z M6.5,3 V21 H17.5 V3 Z M12,5 L15.75,9 H13 V15 H15.75 L12,19 L8.25,15 H11 V9 H8.25 Z" />
+                                                    <TextBlock Text="Vertical" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                </StackPanel>
+                                            </ToggleButton>
+
+                                            <ToggleButton x:Name="SideToSideMovementButton"
+                                                          Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                                          ToolTipService.ToolTip="Scroll left and right through the pages, laid out in a row"
+                                                          AutomationProperties.Name="Side to side"
+                                                          Click="SideToSideMovementButton_Click">
+                                                <StackPanel Spacing="4">
+                                                    <!-- Two pages with a left-and-right arrow under them -->
+                                                    <PathIcon HorizontalAlignment="Center" Width="24" Height="24"
+                                                              Data="F0 M1.5,2 H11 V15 H1.5 Z M3,3.5 V13.5 H9.5 V3.5 Z M13,2 H22.5 V15 H13 Z M14.5,3.5 V13.5 H21 V3.5 Z M1.5,19.5 L5.5,16 V18.75 H18.5 V16 L22.5,19.5 L18.5,23 V20.25 H5.5 V23 Z" />
+                                                    <TextBlock Text="Side to side" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                        </StackPanel>
+
+                                        <TextBlock Grid.Row="1" Text="Page movement" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
                                 </StackPanel>
                             </Grid>
                         </ScrollViewer>
@@ -783,7 +972,8 @@
                 </Border>
             </Border>
 
-            <!-- Project content area: scrollable, zoomable concatenated PDF pages, directly below the ribbon.
+            <!-- Project content area: scrollable, zoomable PDF pages, directly below the ribbon: down the document one or
+                 two to a row, or in one row side to side (View > Document views and Page movement; DocumentPagesPanel).
                  Built-in ScrollViewer zoom gives pinch-to-zoom, Ctrl+mouse wheel and touchpad gestures for free. -->
             <!-- Transparent rather than no background: the window's Mica shows around the pages, and the
                  empty space between and beside them still takes mouse wheel, touch and pinch input. -->
@@ -800,11 +990,9 @@
                           IsTabStop="True"
                           ViewChanged="PdfScrollViewer_ViewChanged"
                           SizeChanged="PdfScrollViewer_SizeChanged">
-                <StackPanel x:Name="PdfPagesPanel"
-                            Orientation="Vertical"
-                            HorizontalAlignment="Center"
-                            Padding="24,0,24,24"
-                            Spacing="12" />
+                <local:DocumentPagesPanel x:Name="PdfPagesPanel"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Top" />
             </ScrollViewer>
 
             <ProgressRing x:Name="LoadingRing"

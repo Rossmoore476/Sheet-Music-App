@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Full-window view for performing from: one page at a time, turned in half-page steps.
+<!-- Full-window view for performing from: one page at a time, turned in half-page steps, or two side by side, turned
+     a page at a time.
      Takes keyboard focus while shown, without drawing a focus rectangle around the whole screen;
      Tab stays inside it. The page-turn keys are keyboard accelerators (see code-behind), so they
      work wherever focus is; their key names are kept out of tooltips. -->
@@ -37,6 +38,24 @@
                    VerticalAlignment="Center"
                    Visibility="Collapsed"
                    SizeChanged="PageImage_SizeChanged" />
+
+            <!-- Two pages: side by side, meeting in the middle. Each page keeps its side (pages 1, 3, 5, ... on the left), so
+                 a turn changes only one of them: 1 | 2, then 3 | 2, then 3 | 4. -->
+            <Grid x:Name="TwoPagesPanel" ColumnSpacing="8" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Image x:Name="LeftPageImage"
+                       Stretch="Uniform"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Center" />
+                <Image x:Name="RightPageImage"
+                       Grid.Column="1"
+                       Stretch="Uniform"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Center" />
+            </Grid>
 
             <!-- Marks where the two pages meet during a half turn. Both images are centred,
                  so their halfway lines are the centre of this grid. -->
