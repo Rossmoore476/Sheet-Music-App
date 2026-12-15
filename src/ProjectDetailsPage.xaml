@@ -330,24 +330,9 @@
                          switchers: the selected one is the view shown. The choice is remembered for every project. -->
                     <toolkit:Segmented x:Name="PieceViewSwitcher" Grid.Column="1" VerticalAlignment="Center"
                                        AutomationProperties.Name="View" SelectionChanged="PieceViewSwitcher_SelectionChanged">
-                        <!-- The selected item draws its own border right over the switcher's, and in dark theme the two
-                             translucent whites add up, so that side of the switcher's border looked brighter. Dark theme
-                             leaves the selected item's border out; the others keep the toolkit's own brush (every theme
-                             listed, so a theme switch while the app runs still finds it). -->
+                        <!-- (Its border, the same in dark theme all round.) -->
                         <toolkit:Segmented.Resources>
-                            <ResourceDictionary>
-                                <ResourceDictionary.ThemeDictionaries>
-                                    <ResourceDictionary x:Key="Default">
-                                        <SolidColorBrush x:Key="SegmentedItemBorderBrushSelected" Color="Transparent" />
-                                    </ResourceDictionary>
-                                    <ResourceDictionary x:Key="Light">
-                                        <StaticResource x:Key="SegmentedItemBorderBrushSelected" ResourceKey="ControlElevationBorderBrush" />
-                                    </ResourceDictionary>
-                                    <ResourceDictionary x:Key="HighContrast">
-                                        <StaticResource x:Key="SegmentedItemBorderBrushSelected" ResourceKey="ControlElevationBorderBrush" />
-                                    </ResourceDictionary>
-                                </ResourceDictionary.ThemeDictionaries>
-                            </ResourceDictionary>
+                            <ResourceDictionary Source="ms-appx:///ViewSwitcherResources.xaml" />
                         </toolkit:Segmented.Resources>
                         <toolkit:SegmentedItem x:Name="CardViewItem" AutomationProperties.Name="Card view"
                                                ToolTipService.ToolTip="Card view">

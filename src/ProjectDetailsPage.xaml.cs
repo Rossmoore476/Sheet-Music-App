@@ -238,8 +238,8 @@ namespace Sheet_Music_App
             TotalLengthText.Text = total == 0 ? "No pages" : total == 1 ? "1 page" : $"{total} pages";
         }
 
-        /// <summary>"Today", "Yesterday", or the date, for a time stored in UTC.</summary>
-        private static string FormatDay(DateTime utc)
+        /// <summary>"Today", "Yesterday", or the date, for a time stored in UTC. (Home's Last opened column too.)</summary>
+        internal static string FormatDay(DateTime utc)
         {
             var day = utc.ToLocalTime().Date;
             if (day == DateTime.Today) return "Today";
@@ -613,19 +613,7 @@ namespace Sheet_Music_App
         /// <summary>Show in folder, in the project's "..." menu: opens the project's folder in File Explorer.</summary>
         private async void ShowInFolderMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            var projectFolder = await GetProjectFolderAsync();
-            try
-            {
-                if (projectFolder == null || !Directory.Exists(projectFolder))
-                {
-                    throw new DirectoryNotFoundException("The project's folder couldn't be found.");
-                }
-                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{projectFolder}\""));
-            }
-            catch (Exception ex)
-            {
-                await ShowMessageAsync("Couldn't open the folder", $"{projectFolder}\n\n{ex.Message}");
-            }
+            await ProjectCommands.ShowFolderAsync(this, await GetProjectFolderAsync());
         }
 
         /// <summary>
@@ -966,21 +954,7 @@ namespace Sheet_Music_App
         {
             if (_project == null || _storage == null) return;
             var project = _project;
-
-            var dialog = CreateDialog("Delete project?",
-                Dialogs.Text("Are you sure you want to delete the project '" + project.Name + "'? Its pieces and PDFs will be deleted too. This cannot be undone."),
-                "Delete", "Cancel", ContentDialogButton.Close);
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-
-            try
-            {
-                await _storage.DeleteProjectAsync(project.Id);
-            }
-            catch (Exception ex)
-            {
-                await ShowMessageAsync("Delete failed", "Failed to delete project: " + ex.Message);
-                return;
-            }
+            if (!await ProjectCommands.ConfirmAndDeleteAsync(this, _storage, project.Id, project.Name)) return;
 
             if (MainWindow.Current is MainWindow window)
             {

@@ -3,73 +3,377 @@
     x:Class="Sheet_Music_App.HomePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:Sheet_Music_App">
+    xmlns:local="using:Sheet_Music_App"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
 
-    <!-- Scrolls, so New Project and Import Project under the projects can always be reached. -->
+    <Page.Resources>
+        <!-- A row of the details view: the whole row is the item (no padding of its own, so its divider spans the
+             list), and the item's hover and press fill shows through. -->
+        <!-- Details view's header and cells. Each column's gap is its text's right margin (see DetailsViewPanel). -->
+        <Style x:Key="ProjectHeaderTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+        <Style x:Key="ProjectCellTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+
+        <Style x:Key="ProjectRowItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+
+        <!-- A card of the card view, like Windows Settings' app cards: the card is the item, lighter when hovered and
+             pressed (as a settings card is). The gap between cards is each one's right and bottom margin. -->
+        <Style x:Key="ProjectCardItemStyle" TargetType="GridViewItem">
+            <Setter Property="Margin" Value="0,0,4,4" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+            <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+            <Setter Property="TabNavigation" Value="Local" />
+            <Setter Property="IsHoldingEnabled" Value="True" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualMargin" Value="-2" />
+            <Setter Property="CornerRadius" Value="{StaticResource OverlayCornerRadius}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GridViewItem">
+                        <Border x:Name="Card"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                Control.IsTemplateFocusTarget="True">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="Card.Background" Value="{ThemeResource ControlFillColorSecondaryBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="Card.Background" Value="{ThemeResource ControlFillColorTertiaryBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              ContentTransitions="{TemplateBinding ContentTransitions}"
+                                              Padding="{TemplateBinding Padding}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A project's "..." menu, on its row and on its card: Open project, then the project page's own "..." menu.
+             (A click on the button opens the menu, not the project's page.) Opening finds whose it is, and greys out
+             what can't be done now; each item's Tag says which it is. -->
+        <MenuFlyout x:Key="ProjectMenuFlyout" Placement="BottomEdgeAlignedRight" Opening="ProjectMenu_Opening">
+            <MenuFlyoutItem Text="Open project" Tag="Open" Click="OpenProjectMenuItem_Click">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE8E5;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem Text="Show in folder" Click="ShowInFolderMenuItem_Click">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE838;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem Text="Print" Tag="Print" Click="PrintMenuItem_Click">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE749;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem Text="Export project" Tag="ExportProject" Click="ExportProjectMenuItem_Click">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xEDE1;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem Text="Export PDF" Tag="ExportPdf" Click="ExportPdfMenuItem_Click">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xEA90;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem Text="Delete project" Click="DeleteProjectMenuItem_Click">
+                <!-- Red when hovered or pressed, as on the project's page. -->
+                <MenuFlyoutItem.Resources>
+                    <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
+                </MenuFlyoutItem.Resources>
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE74D;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+        </MenuFlyout>
+    </Page.Resources>
+
+    <!-- Laid out like a project's page and Settings: it scrolls, has the same margins and title, and its content stops
+         growing at 1040 wide. -->
     <ScrollViewer>
-        <Grid Padding="24">
-            <StackPanel Spacing="16">
-                <TextBlock Text="Home" FontSize="24" FontWeight="SemiBold" />
+        <Grid Padding="36,24,36,36">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="1040" />
+            </Grid.ColumnDefinitions>
 
-                <ItemsControl x:Name="ProjectsItemsControl">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="local:ProjectViewModel">
-                            <Border Margin="0,8" Padding="12" CornerRadius="6" BorderThickness="1"
-                                    Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
-                                    BorderBrush="{ThemeResource SystemControlDisabledBaseLowBrush}">
-                                <Grid>
-                                    <StackPanel Spacing="6">
-                                        <TextBlock Text="{x:Bind Name}" FontSize="16" FontWeight="SemiBold" />
-                                        <TextBlock Text="{x:Bind Description}" TextWrapping="Wrap" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
+            <StackPanel>
+                <!-- 6 down, so it lines up with a project's name (text in a box, 6 in from the top). -->
+                <TextBlock Text="Home" FontSize="28" FontWeight="SemiBold" Margin="0,6,0,0" />
 
-                                        <ItemsControl ItemsSource="{x:Bind Pieces}">
-                                            <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="local:ProjectPieceViewModel">
-                                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                                        <TextBlock Text="{x:Bind Index}" FontWeight="SemiBold"
-                                                                   Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}" />
-                                                        <TextBlock Text="." FontWeight="SemiBold"
-                                                                   Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}" />
-                                                        <TextBlock Text="{x:Bind Title}" Margin="6,0,0,0"
-                                                                   Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}" />
-                                                        <TextBlock Text=" - " Margin="6,0,0,0"
-                                                                   Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
-                                                        <TextBlock Text="{x:Bind Composer}"
-                                                                   Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <TextBlock Text="{x:Bind NoPiecesNote}" FontStyle="Italic"
-                                                   Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" />
-                                    </StackPanel>
+                <!-- Over the projects, as a project's page has Reorder pieces and Add piece (and its view switcher) over
+                     its pieces: New project and Import project on the left, the view switcher on the right, and under
+                     them Filter by and Sort by. (A button only takes its accessible name from plain-text content, so
+                     these give it.) -->
+                <Grid x:Name="ToolbarGrid" Margin="0,20,0,16" ColumnSpacing="8" RowSpacing="12"
+                      SizeChanged="ToolbarGrid_SizeChanged">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                                    <!-- Ellipses button in the top-right corner to show delete option -->
-                                    <Button HorizontalAlignment="Right" VerticalAlignment="Top" Height="32" Margin="0,0,0,0">
-                                        <Button.Content>
-                                            <SymbolIcon Symbol="More" />
-                                        </Button.Content>
-                                        <Button.Flyout>
-                                            <MenuFlyout>
-                                                <MenuFlyoutItem Text="Delete" Click="DeleteProjectMenuItem_Click" CommandParameter="{x:Bind Id}" />
-                                            </MenuFlyout>
-                                        </Button.Flyout>
-                                    </Button>
-                                    <!-- Edit button in bottom-right to open project details -->
-                                    <Button Content="Open" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,56,0" Click="OpenProjectButton_Click" CommandParameter="{x:Bind Id}" IsEnabled="{x:Bind HasPdfs}" />
-                                    <Button Content="Edit" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,0" Click="EditProjectButton_Click" CommandParameter="{x:Bind Id}" />
-                                </Grid>
-                            </Border>
+                    <StackPanel x:Name="ProjectButtonsPanel" Orientation="Horizontal" Spacing="8">
+                        <Button Click="NewProjectButton_Click" AutomationProperties.Name="New project">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE710;" FontSize="16" />
+                                <TextBlock Text="New project" />
+                            </StackPanel>
+                        </Button>
+                        <!-- Adds a project from a project file (Export project, on a project's page, makes them). -->
+                        <Button Click="ImportProjectButton_Click" AutomationProperties.Name="Import project">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE8B5;" FontSize="16" />
+                                <TextBlock Text="Import project" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Card view or details view, as on a project's page. The choice is remembered. -->
+                    <toolkit:Segmented x:Name="HomeViewSwitcher" Grid.Column="1" VerticalAlignment="Center"
+                                       AutomationProperties.Name="View" SelectionChanged="HomeViewSwitcher_SelectionChanged">
+                        <!-- (Its border, the same in dark theme all round.) -->
+                        <toolkit:Segmented.Resources>
+                            <ResourceDictionary Source="ms-appx:///ViewSwitcherResources.xaml" />
+                        </toolkit:Segmented.Resources>
+                        <toolkit:SegmentedItem x:Name="CardViewItem" AutomationProperties.Name="Card view"
+                                               ToolTipService.ToolTip="Card view">
+                            <toolkit:SegmentedItem.Icon>
+                                <FontIcon Glyph="&#xECA5;" />
+                            </toolkit:SegmentedItem.Icon>
+                        </toolkit:SegmentedItem>
+                        <toolkit:SegmentedItem x:Name="DetailsViewItem" AutomationProperties.Name="Details view"
+                                               ToolTipService.ToolTip="Details view">
+                            <toolkit:SegmentedItem.Icon>
+                                <FontIcon Glyph="&#xE8FD;" />
+                            </toolkit:SegmentedItem.Icon>
+                        </toolkit:SegmentedItem>
+                    </toolkit:Segmented>
+
+                    <!-- Filter by and Sort by, as in Windows Settings' Installed apps: an icon, a label and the choice.
+                         Fixed widths, so a choice doesn't move what's beside it. The choices are remembered. When the
+                         page is too narrow for them side by side, ArrangeSortFilter leaves the labels out (the icons and
+                         choices say enough), and if that isn't enough, puts Sort by under Filter by. -->
+                    <StackPanel x:Name="SortFilterPanel" Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal"
+                                Spacing="16">
+                        <StackPanel x:Name="FilterGroup" Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE71C;" FontSize="14" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock x:Name="FilterLabel" Text="Filter by:" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <ComboBox x:Name="FilterComboBox" Width="170" AutomationProperties.Name="Filter by"
+                                      SelectionChanged="FilterComboBox_SelectionChanged">
+                                <ComboBoxItem Content="All projects" Tag="All" />
+                                <!-- (Projects with at least one piece.) -->
+                                <ComboBoxItem Content="Not empty" Tag="NotEmpty" />
+                                <ComboBoxItem Content="With a description" Tag="WithDescription" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel x:Name="SortGroup" Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE8CB;" FontSize="14" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock x:Name="SortLabel" Text="Sort by:" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <!-- Each item's Tag is its HomeSort. -->
+                            <ComboBox x:Name="SortComboBox" Width="230" AutomationProperties.Name="Sort by"
+                                      SelectionChanged="SortComboBox_SelectionChanged">
+                                <ComboBoxItem Content="Length (largest first)" Tag="LengthLargest" />
+                                <ComboBoxItem Content="Length (smallest first)" Tag="LengthSmallest" />
+                                <ComboBoxItem Content="Pieces (most first)" Tag="PiecesMost" />
+                                <ComboBoxItem Content="Pieces (fewest first)" Tag="PiecesFewest" />
+                                <ComboBoxItem Content="Alphabetical (A to Z)" Tag="NameAToZ" />
+                                <ComboBoxItem Content="Alphabetical (Z to A)" Tag="NameZToA" />
+                                <ComboBoxItem Content="Date created (newest first)" Tag="CreatedNewest" />
+                                <ComboBoxItem Content="Date created (oldest first)" Tag="CreatedOldest" />
+                                <ComboBoxItem Content="Last opened (recent first)" Tag="OpenedRecent" />
+                                <ComboBoxItem Content="Last opened (oldest first)" Tag="OpenedOldest" />
+                            </ComboBox>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Details view: a table like a project page's details view. The header and the rows have the same
+                     columns (keep them in step; the fixed widths keep them lined up): an icon, Title, Created, Last
+                     opened, Pieces, Pages, and the "..." button. Each column's gap is on its right, so a column that
+                     doesn't fit (ArrangeColumns: Columns) takes no room at all. Clicking a row (or Enter on it) goes to
+                     that project's page. -->
+                <Border x:Name="DetailsViewPanel"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                        CornerRadius="{StaticResource OverlayCornerRadius}"
+                        SizeChanged="DetailsViewPanel_SizeChanged">
+                    <StackPanel>
+                        <Grid Padding="16,0,8,0" MinHeight="36">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="32" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="{x:Bind Columns.CreatedWidth, Mode=OneWay}" />
+                                <ColumnDefinition Width="{x:Bind Columns.LastOpenedWidth, Mode=OneWay}" />
+                                <ColumnDefinition Width="{x:Bind Columns.PiecesWidth, Mode=OneWay}" />
+                                <ColumnDefinition Width="{x:Bind Columns.PagesWidth, Mode=OneWay}" />
+                                <ColumnDefinition Width="40" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="1" Style="{StaticResource ProjectHeaderTextStyle}" Text="Title" />
+                            <TextBlock Grid.Column="2" Style="{StaticResource ProjectHeaderTextStyle}" Text="Created" Visibility="{x:Bind Columns.CreatedVisibility, Mode=OneWay}" />
+                            <TextBlock Grid.Column="3" Style="{StaticResource ProjectHeaderTextStyle}" Text="Last opened" Visibility="{x:Bind Columns.LastOpenedVisibility, Mode=OneWay}" />
+                            <TextBlock Grid.Column="4" Style="{StaticResource ProjectHeaderTextStyle}" Text="Pieces" Visibility="{x:Bind Columns.PiecesVisibility, Mode=OneWay}" />
+                            <TextBlock Grid.Column="5" Style="{StaticResource ProjectHeaderTextStyle}" Text="Pages" Visibility="{x:Bind Columns.PagesVisibility, Mode=OneWay}" />
+                        </Grid>
+
+                        <!-- Rows to click, not to select. It doesn't scroll by itself: the page does. No animations, so
+                             listing the projects again (back from an open project) doesn't make the rows move. -->
+                        <ListView x:Name="ProjectsListView"
+                                  SelectionMode="None"
+                                  IsItemClickEnabled="True"
+                                  ItemClick="Project_ItemClick"
+                                  ItemContainerStyle="{StaticResource ProjectRowItemStyle}"
+                                  ScrollViewer.VerticalScrollMode="Disabled"
+                                  ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                  AutomationProperties.Name="Projects">
+                            <ListView.ItemContainerTransitions>
+                                <TransitionCollection />
+                            </ListView.ItemContainerTransitions>
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="local:HomeProjectRow">
+                                    <Grid Padding="16,0,8,0" MinHeight="48"
+                                          BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
+                                          AutomationProperties.Name="{x:Bind Name}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="32" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="{x:Bind Columns.CreatedWidth, Mode=OneWay}" />
+                                            <ColumnDefinition Width="{x:Bind Columns.LastOpenedWidth, Mode=OneWay}" />
+                                            <ColumnDefinition Width="{x:Bind Columns.PiecesWidth, Mode=OneWay}" />
+                                            <ColumnDefinition Width="{x:Bind Columns.PagesWidth, Mode=OneWay}" />
+                                            <ColumnDefinition Width="40" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- The navigation pane's icon for a project. -->
+                                        <SymbolIcon Symbol="Library" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    AutomationProperties.AccessibilityView="Raw" />
+                                        <TextBlock Grid.Column="1" Style="{StaticResource ProjectCellTextStyle}" Text="{x:Bind Name}"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        <TextBlock Grid.Column="2" Style="{StaticResource ProjectCellTextStyle}" Text="{x:Bind CreatedText}"
+                                                   Visibility="{x:Bind Columns.CreatedVisibility, Mode=OneWay}" />
+                                        <TextBlock Grid.Column="3" Style="{StaticResource ProjectCellTextStyle}" Text="{x:Bind LastOpenedText}"
+                                                   Visibility="{x:Bind Columns.LastOpenedVisibility, Mode=OneWay}" />
+                                        <TextBlock Grid.Column="4" Style="{StaticResource ProjectCellTextStyle}" Text="{x:Bind PiecesText}"
+                                                   Visibility="{x:Bind Columns.PiecesVisibility, Mode=OneWay}" />
+                                        <TextBlock Grid.Column="5" Style="{StaticResource ProjectCellTextStyle}" Text="{x:Bind PagesText, Mode=OneWay}"
+                                                   Visibility="{x:Bind Columns.PagesVisibility, Mode=OneWay}" />
+
+                                        <Button Grid.Column="6" VerticalAlignment="Center" Flyout="{StaticResource ProjectMenuFlyout}"
+                                                AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
+                                            <FontIcon Glyph="&#xE712;" FontSize="16" />
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+
+                        <TextBlock x:Name="NoProjectsText" Visibility="Collapsed" Margin="16,12,16,16"
+                                   Text="No projects yet. Make one with New project."
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Card view: cards like Windows Settings' app cards, as many across as fit (at least CardMinWidth wide,
+                     sized in the code to fill the width). The right and bottom margin takes back the last cards' gap,
+                     so the cards line up with the edges of the rest of the page. Clicking a card (or Enter on it) goes
+                     to that project's page. -->
+                <GridView x:Name="ProjectsGridView"
+                          Visibility="Collapsed"
+                          Margin="0,0,-4,-4"
+                          Padding="0"
+                          SelectionMode="None"
+                          IsItemClickEnabled="True"
+                          ItemClick="Project_ItemClick"
+                          ItemContainerStyle="{StaticResource ProjectCardItemStyle}"
+                          ScrollViewer.VerticalScrollMode="Disabled"
+                          ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                          SizeChanged="ProjectsGridView_SizeChanged"
+                          AutomationProperties.Name="Projects">
+                    <GridView.ItemContainerTransitions>
+                        <TransitionCollection />
+                    </GridView.ItemContainerTransitions>
+                    <GridView.ItemTemplate>
+                        <DataTemplate x:DataType="local:HomeProjectRow">
+                            <Grid Padding="16,0,6,0" ColumnSpacing="14" AutomationProperties.Name="{x:Bind Name}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- The navigation pane's icon for a project, at an app icon's size. -->
+                                <FontIcon Glyph="&#xE8F1;" FontSize="24" VerticalAlignment="Center"
+                                          AutomationProperties.AccessibilityView="Raw" />
+                                <!-- Its name, and under it how many pages it shows and when it was last opened, as a
+                                     Settings card has an app's size and install date (or how many pieces it has, or when
+                                     it was made, when they're what it's sorted by). -->
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    <TextBlock Text="{x:Bind CardDetailsText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                </StackPanel>
+                                <!-- No fill or border until it's hovered, as on a Settings card. -->
+                                <Button Grid.Column="2" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                                        Background="Transparent" BorderBrush="Transparent"
+                                        Flyout="{StaticResource ProjectMenuFlyout}"
+                                        AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
+                                    <Button.Resources>
+                                        <ResourceDictionary Source="ms-appx:///SubtleButtonResources.xaml" />
+                                    </Button.Resources>
+                                    <FontIcon Glyph="&#xE712;" FontSize="16" />
+                                </Button>
+                            </Grid>
                         </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="CreateNewProjectButton" Content="New Project" />
-                    <!-- Adds a project from a project file (Export project, on a project's page, makes them). -->
-                    <Button x:Name="ImportProjectButton" Content="Import Project" Click="ImportProjectButton_Click" />
-                </StackPanel>
-
+                    </GridView.ItemTemplate>
+                </GridView>
+                <TextBlock x:Name="NoProjectCardsText" Visibility="Collapsed"
+                           Text="No projects yet. Make one with New project."
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
         </Grid>
     </ScrollViewer>

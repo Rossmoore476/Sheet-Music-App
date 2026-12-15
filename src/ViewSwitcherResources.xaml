@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A view switcher's (Segmented, card view or details view) border, on the project page and Home. Used as the
+     switcher's own resources:
+         <toolkit:Segmented.Resources>
+             <ResourceDictionary Source="ms-appx:///ViewSwitcherResources.xaml" />
+         </toolkit:Segmented.Resources>
+     The selected item draws its own border right over the switcher's, and in dark theme the two translucent whites add
+     up, so that side of the switcher's border looked brighter. Dark theme leaves the selected item's border out; the
+     others keep the toolkit's own brush (every theme listed, so a theme switch while the app runs still finds it). -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="SegmentedItemBorderBrushSelected" Color="Transparent" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <StaticResource x:Key="SegmentedItemBorderBrushSelected" ResourceKey="ControlElevationBorderBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <StaticResource x:Key="SegmentedItemBorderBrushSelected" ResourceKey="ControlElevationBorderBrush" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

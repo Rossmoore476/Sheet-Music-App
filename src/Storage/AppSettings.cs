@@ -32,6 +32,15 @@ namespace Sheet_Music_App.Storage
         /// <summary>How the project page lists the pieces: "Details", or cards (null or "Cards").</summary>
         public string? PieceView { get; set; }
 
+        /// <summary>How Home lists the projects: "Cards", or details view (null or "Details").</summary>
+        public string? HomeView { get; set; }
+
+        /// <summary>How Home sorts the projects (a HomeSort, such as "NameAToZ"), or null for the most recently opened first.</summary>
+        public string? HomeSort { get; set; }
+
+        /// <summary>Which projects Home shows (a HomeFilter, such as "NotEmpty"), or null for all of them.</summary>
+        public string? HomeFilter { get; set; }
+
         /// <summary>How the open project shows its pages (View > Document views): one at a time (null or "SinglePage") or "TwoPages".</summary>
         public string? DocumentView { get; set; }
 
