@@ -28,6 +28,9 @@ namespace Sheet_Music_App
             await LoadProjectsAsync();
         }
 
+        /// <summary>Lists the projects again, as they are on disk now (a project's pieces may have changed).</summary>
+        public Task ReloadAsync() => LoadProjectsAsync();
+
         private async Task LoadProjectsAsync()
         {
             _storage = AppSettings.Current.CreateProjectStorage();

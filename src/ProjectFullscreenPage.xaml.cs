@@ -16,6 +16,7 @@ using Windows.System;
 using WinPdf = global::Windows.Data.Pdf;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using System.IO;
 
 namespace Sheet_Music_App
@@ -63,9 +64,14 @@ namespace Sheet_Music_App
 
             // Ctrl+F1 toggles the ribbon display mode, as in Word.
             AddAccelerator(VirtualKey.F1, ToggleRibbonDisplayMode);
+            // Ctrl+P prints (File > Print).
+            AddAccelerator(VirtualKey.P, () => _ = PrintAsync());
 
             // handledEventsToo: the document ScrollViewer marks pointer events handled.
             AddHandler(PointerPressedEvent, new PointerEventHandler(Page_PointerPressed), true);
+            // (handledEventsToo: the tabs handle their own clicks.)
+            RibbonSelectorBar.AddHandler(PointerPressedEvent, new PointerEventHandler(RibbonSelectorBar_PointerPressed), true);
+            RibbonSelectorBar.AddHandler(TappedEvent, new TappedEventHandler(RibbonSelectorBar_Tapped), true);
             KeyDown += Page_KeyDown;
             PresentViewControl.ExitRequested += PresentView_ExitRequested;
             PresentViewControl.CurrentPageChanged += (_, _) => FocusRendererOnPresentedPages();
@@ -78,17 +84,62 @@ namespace Sheet_Music_App
             // Use the sender.SelectedItem (new selection) rather than IsSelected flags which may reflect previous state
             var selectedItem = sender?.SelectedItem as Microsoft.UI.Xaml.Controls.SelectorBarItem;
 
-            DrawRibbon.Visibility = object.ReferenceEquals(selectedItem, DrawItem) ? Visibility.Visible : Visibility.Collapsed;
-            InsertRibbon.Visibility = object.ReferenceEquals(selectedItem, InsertItem) ? Visibility.Visible : Visibility.Collapsed;
-            ViewRibbon.Visibility = object.ReferenceEquals(selectedItem, ViewItem) ? Visibility.Visible : Visibility.Collapsed;
+            // No tab: the floating ribbon is closing (or closed). Its commands stay as they are, so it doesn't
+            // slide up empty.
+            if (selectedItem == null) return;
 
-            if (selectedItem != null)
+            // The tab shown until now, if the ribbon is on screen (docked, or open and not closing).
+            var shownPanel = IsRibbonShowing ? RibbonPanels.FirstOrDefault(p => p.Visibility == Visibility.Visible) : null;
+            var panel = RibbonPanelFor(selectedItem);
+            foreach (var p in RibbonPanels) p.Visibility = p == panel ? Visibility.Visible : Visibility.Collapsed;
+
+            _lastSelectedTab = selectedItem;
+
+            // In "Show tabs only" mode no tab is selected while the ribbon is closed,
+            // so selecting one (click, touch or keyboard) is what opens it.
+            ShowRibbonOverlay();
+
+            // Switched from one tab to another: the new tab's commands ease in from the left, as in Word.
+            if (shownPanel != null && panel != null && shownPanel != panel) SlideInTabContent(panel);
+        }
+
+        private IEnumerable<FrameworkElement> RibbonPanels => new FrameworkElement[] { DrawRibbon, InsertRibbon, ViewRibbon };
+
+        private FrameworkElement? RibbonPanelFor(Microsoft.UI.Xaml.Controls.SelectorBarItem? tab) =>
+            ReferenceEquals(tab, DrawItem) ? DrawRibbon :
+            ReferenceEquals(tab, InsertItem) ? InsertRibbon :
+            ReferenceEquals(tab, ViewItem) ? ViewRibbon : null;
+
+        // The tab whose ribbon was open when a click on the tabs began (see RibbonSelectorBar_PointerPressed).
+        private Microsoft.UI.Xaml.Controls.SelectorBarItem? _openTabAtPress;
+
+        /// <summary>
+        /// In "Show tabs only", clicking the tab whose ribbon is open closes it, as in Word. (The tab bar raises no
+        /// event for a click on the tab that's already selected, so the open tab is noted when the click starts.)
+        /// </summary>
+        private void RibbonSelectorBar_PointerPressed(object sender, PointerRoutedEventArgs e) =>
+            _openTabAtPress = IsRibbonOverlayOpen ? RibbonSelectorBar.SelectedItem : null;
+
+        private void RibbonSelectorBar_Tapped(object sender, TappedRoutedEventArgs e)
+        {
+            var tab = _openTabAtPress;
+            _openTabAtPress = null;
+            if (tab != null && IsRibbonOverlayOpen && ReferenceEquals(RibbonSelectorBar.SelectedItem, tab)
+                && IsWithin(e.OriginalSource as DependencyObject, tab))
             {
-                _lastSelectedTab = selectedItem;
+                HideRibbonOverlay();
+            }
+        }
 
-                // In "Show tabs only" mode no tab is selected while the ribbon is closed,
-                // so selecting one (click, touch or keyboard) is what opens it.
-                ShowRibbonOverlay();
+        /// <summary>The keyboard's click, Enter or Space, on the open tab closes its ribbon too.</summary>
+        private void RibbonSelectorBar_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (e.Key is VirtualKey.Enter or VirtualKey.Space && IsRibbonOverlayOpen
+                && RibbonSelectorBar.SelectedItem is { } tab
+                && ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), tab))
+            {
+                HideRibbonOverlay();
+                e.Handled = true;
             }
         }
 
@@ -101,7 +152,12 @@ namespace Sheet_Music_App
 
         private void SetRibbonDisplayMode(RibbonDisplayMode mode, bool save)
         {
+            // From the docked ribbon to "Show tabs only" by the user's choice: it slides away, as an open one closes.
+            bool slideAway = save && mode == RibbonDisplayMode.TabsOnly && _ribbonDisplayMode == RibbonDisplayMode.AlwaysShow;
             _ribbonDisplayMode = mode;
+            // Either way the ribbon starts at rest: no open or close animation carries over.
+            StopRibbonAnimation();
+            _ribbonClosing = false;
             AlwaysShowRibbonItem.IsChecked = mode == RibbonDisplayMode.AlwaysShow;
             ShowTabsOnlyItem.IsChecked = mode == RibbonDisplayMode.TabsOnly;
 
@@ -118,10 +174,23 @@ namespace Sheet_Music_App
             {
                 // Floats over the top of the document while open, so opening it doesn't move the music.
                 Grid.SetRow(RibbonHost, 2);
-                RibbonHost.Visibility = Visibility.Collapsed;
 
                 // Closed ribbon: no tab is selected, so no tab shows the selection indicator.
                 RibbonSelectorBar.SelectedItem = null;
+
+                if (slideAway)
+                {
+                    // The document moves up into the ribbon's row at once; the ribbon, now floating over its top, then
+                    // slides up out of sight like a closing one, uncovering the music as it goes.
+                    _ribbonClosing = true;
+                    _documentClipShift.Y = RibbonOverlayHeight;
+                    UpdateDocumentClip();
+                    AnimateRibbon(open: false);
+                }
+                else
+                {
+                    RibbonHost.Visibility = Visibility.Collapsed;
+                }
             }
             UpdateDocumentClip();
 
@@ -141,51 +210,183 @@ namespace Sheet_Music_App
         private void ShowTabsOnlyItem_Click(object sender, RoutedEventArgs e) =>
             SetRibbonDisplayMode(RibbonDisplayMode.TabsOnly, save: true);
 
+        // Open and not closing (in "Show tabs only").
         private bool IsRibbonOverlayOpen =>
-            _ribbonDisplayMode == RibbonDisplayMode.TabsOnly && RibbonHost.Visibility == Visibility.Visible;
+            _ribbonDisplayMode == RibbonDisplayMode.TabsOnly && RibbonHost.Visibility == Visibility.Visible && !_ribbonClosing;
+
+        // The ribbon's on screen: docked, or open and not closing.
+        private bool IsRibbonShowing => _ribbonDisplayMode == RibbonDisplayMode.AlwaysShow || IsRibbonOverlayOpen;
+
+        // Ribbon motion, as in Word: in "Show tabs only" the ribbon slides down out from under the tabs as it opens and
+        // back up as it closes; switching tabs eases the new tab's commands in from the left. Every move starts at once
+        // and eases off as it arrives (closing a little quicker than opening). None when Windows' animation effects are off.
+        private static readonly TimeSpan RibbonOpenDuration = TimeSpan.FromMilliseconds(250);
+        private static readonly TimeSpan RibbonCloseDuration = TimeSpan.FromMilliseconds(167);
+        private static readonly TimeSpan TabContentSlideDuration = TimeSpan.FromMilliseconds(300);
+        private static readonly TimeSpan TabContentFadeDuration = TimeSpan.FromMilliseconds(150);
+        private const double TabContentSlideDistance = 32;
+        private static readonly Windows.UI.ViewManagement.UISettings UiSettings = new();
+
+        // The floating ribbon is sliding up (still visible, but no longer open: no tab is selected).
+        private bool _ribbonClosing;
+        private Storyboard? _ribbonStoryboard;
+        // Counts open and close animations, so one that's been replaced doesn't finish the job.
+        private int _ribbonAnimation;
+        private Storyboard? _tabContentStoryboard;
+
+        // The document's clip while the ribbon floats over it: everything from the ribbon's bottom edge down.
+        // DocumentClipShift moves it with the ribbon as it slides.
+        private readonly TranslateTransform _documentClipShift = new();
+        private readonly RectangleGeometry _documentClip = new();
+
+        private double RibbonOverlayHeight => RibbonHost.ActualHeight > 0 ? RibbonHost.ActualHeight : (double)Resources["RibbonHeight"];
 
         private void ShowRibbonOverlay()
         {
-            if (_ribbonDisplayMode == RibbonDisplayMode.TabsOnly)
+            if (_ribbonDisplayMode != RibbonDisplayMode.TabsOnly || IsRibbonOverlayOpen) return;
+
+            // From closed, it starts out of sight above; part way through closing, it turns back from where it is.
+            if (!_ribbonClosing)
             {
-                RibbonHost.Visibility = Visibility.Visible;
-                UpdateDocumentClip();
+                StopRibbonAnimation();
+                RibbonSlide.Y = -RibbonOverlayHeight;
+                _documentClipShift.Y = 0;
             }
+            _ribbonClosing = false;
+            RibbonHost.Visibility = Visibility.Visible;
+            UpdateDocumentClip();
+            AnimateRibbon(open: true);
         }
 
         private void HideRibbonOverlay()
         {
-            if (_ribbonDisplayMode == RibbonDisplayMode.TabsOnly)
+            if (_ribbonDisplayMode != RibbonDisplayMode.TabsOnly) return;
+
+            // Closed ribbon: no tab is selected, so no tab shows the selection indicator.
+            bool wasOpen = IsRibbonOverlayOpen;
+            _ribbonClosing = wasOpen;
+            RibbonSelectorBar.SelectedItem = null;
+            if (wasOpen) AnimateRibbon(open: false);
+        }
+
+        /// <summary>Slides the floating ribbon (and the edge of the document's clip with it) to open or closed.</summary>
+        private void AnimateRibbon(bool open)
+        {
+            int animation = ++_ribbonAnimation;
+            var height = RibbonOverlayHeight;
+            if (!UiSettings.AnimationsEnabled)
             {
+                FinishRibbonAnimation(open);
+                return;
+            }
+
+            // No From: each starts from wherever the ribbon is now, so a close can turn back into an open smoothly.
+            var duration = open ? RibbonOpenDuration : RibbonCloseDuration;
+            var spline = Decelerate;
+            var storyboard = new Storyboard();
+            storyboard.Children.Add(Slide(RibbonSlide, "Y", open ? 0 : -height, duration, spline, dependent: false));
+            // The clip isn't drawn by the compositor, so this one runs on the UI thread.
+            storyboard.Children.Add(Slide(_documentClipShift, "Y", open ? height : 0, duration, spline, dependent: true));
+            storyboard.Completed += (_, _) =>
+            {
+                if (animation == _ribbonAnimation) FinishRibbonAnimation(open);
+            };
+            _ribbonStoryboard = storyboard;
+            storyboard.Begin();
+        }
+
+        /// <summary>Leaves the ribbon at rest, open or closed (and stops any animation holding it elsewhere).</summary>
+        private void FinishRibbonAnimation(bool open)
+        {
+            StopRibbonAnimation();
+            if (open)
+            {
+                _documentClipShift.Y = RibbonOverlayHeight;
+            }
+            else
+            {
+                _ribbonClosing = false;
                 RibbonHost.Visibility = Visibility.Collapsed;
-                RibbonSelectorBar.SelectedItem = null;
                 UpdateDocumentClip();
             }
+        }
+
+        /// <summary>Stops the open or close animation, leaving the ribbon where it is at rest: in place.</summary>
+        private void StopRibbonAnimation()
+        {
+            _ribbonAnimation++;
+            _ribbonStoryboard?.Stop();
+            _ribbonStoryboard = null;
+            RibbonSlide.Y = 0;
+        }
+
+        /// <summary>Eases a tab's commands in from the left as the tab is switched to, fading in as they come.</summary>
+        private void SlideInTabContent(FrameworkElement panel)
+        {
+            _tabContentStoryboard?.Stop();
+            _tabContentStoryboard = null;
+            if (!UiSettings.AnimationsEnabled) return;
+
+            if (panel.RenderTransform is not TranslateTransform shift) panel.RenderTransform = shift = new TranslateTransform();
+            var storyboard = new Storyboard();
+            var slide = Slide(shift, "X", 0, TabContentSlideDuration, Decelerate, dependent: false);
+            slide.KeyFrames.Insert(0, new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = -TabContentSlideDistance });
+            storyboard.Children.Add(slide);
+            var fade = Slide(panel, "Opacity", 1, TabContentFadeDuration, Decelerate, dependent: false);
+            fade.KeyFrames.Insert(0, new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0 });
+            storyboard.Children.Add(fade);
+            _tabContentStoryboard = storyboard;
+            storyboard.Begin();
+        }
+
+        // Fluent's decelerate curve (a KeySpline's control points): moving at once, easing off as it arrives.
+        private static readonly (double X1, double Y1, double X2, double Y2) Decelerate = (0, 0, 0, 1);
+
+        private static DoubleAnimationUsingKeyFrames Slide(DependencyObject target, string property, double to, TimeSpan duration,
+            (double X1, double Y1, double X2, double Y2) curve, bool dependent)
+        {
+            // (A KeySpline belongs to one key frame: each gets its own.)
+            var spline = new KeySpline
+            {
+                ControlPoint1 = new Windows.Foundation.Point(curve.X1, curve.Y1),
+                ControlPoint2 = new Windows.Foundation.Point(curve.X2, curve.Y2),
+            };
+            var animation = new DoubleAnimationUsingKeyFrames { EnableDependentAnimation = dependent };
+            animation.KeyFrames.Add(new SplineDoubleKeyFrame { KeyTime = duration, Value = to, KeySpline = spline });
+            Storyboard.SetTarget(animation, target);
+            Storyboard.SetTargetProperty(animation, property);
+            return animation;
         }
 
         /// <summary>
         /// While the ribbon floats over the document, stop drawing the document under it, so the
         /// window's Mica shows behind the ribbon just as it does behind the tabs. The music doesn't
         /// move; the strip under the ribbon is simply hidden, as it would be under an opaque panel.
+        /// (While it slides, the clip's edge follows it.)
         /// </summary>
         private void UpdateDocumentClip()
         {
-            if (!IsRibbonOverlayOpen)
+            if (_ribbonDisplayMode != RibbonDisplayMode.TabsOnly || RibbonHost.Visibility != Visibility.Visible)
             {
                 PdfScrollViewer.Clip = null;
                 return;
             }
 
-            // Both start at the top of row 2. The ribbon's height is fixed, so it is already known
-            // here unless this is the first time it opens; RibbonHost_SizeChanged covers that case.
-            var top = Math.Min(RibbonHost.ActualHeight, PdfScrollViewer.ActualHeight);
-            PdfScrollViewer.Clip = new RectangleGeometry
-            {
-                Rect = new Windows.Foundation.Rect(0, top, PdfScrollViewer.ActualWidth, PdfScrollViewer.ActualHeight - top),
-            };
+            // Both start at the top of row 2, and the clip starts at the ribbon's bottom edge: _documentClipShift
+            // moves it down that far. (Taller than the view, so it still reaches the bottom when moved.)
+            _documentClip.Rect = new Windows.Foundation.Rect(0, 0, PdfScrollViewer.ActualWidth, PdfScrollViewer.ActualHeight);
+            _documentClip.Transform = _documentClipShift;
+            PdfScrollViewer.Clip = _documentClip;
         }
 
-        private void RibbonHost_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateDocumentClip();
+        private void RibbonHost_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            // The ribbon slides from out of sight above its place: hide what's above (under the tabs).
+            RibbonHost.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+            // Open and still: the document's clip edge sits at the ribbon's bottom edge.
+            if (IsRibbonOverlayOpen && _ribbonStoryboard == null) _documentClipShift.Y = e.NewSize.Height;
+            UpdateDocumentClip();
+        }
 
 
         private void Page_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -222,18 +423,81 @@ namespace Sheet_Music_App
         #endregion
 
 
-        private async void FileSaveMenuItem_Click(object sender, RoutedEventArgs e)
+        #region File menu
+
+        private async void PrintMenuItem_Click(object sender, RoutedEventArgs e) => await PrintAsync();
+
+        /// <summary>File > Print: the project as it is on disk now (pieces may have been added since it opened).</summary>
+        private async Task PrintAsync()
         {
-            // (RequestedTheme: a dialog isn't inside the page, so without it it keeps the system's theme, not the app's.)
-            var dlg = new ContentDialog { Title = "Save", Content = "Save not implemented.", CloseButtonText = "OK", RequestedTheme = ActualTheme };
-            if (this.XamlRoot != null) dlg.XamlRoot = this.XamlRoot;
-            await dlg.ShowAsync();
+            // (Not from the present view, which has the window to itself.)
+            if (_projectId is not Guid id || _storage == null || ProjectPrinting.IsBusy
+                || PresentViewControl.Visibility == Visibility.Visible) return;
+            Project? project;
+            try
+            {
+                project = await _storage.LoadProjectAsync(id);
+            }
+            catch (Exception ex)
+            {
+                await Dialogs.ShowMessageAsync(this, "Couldn't print the project", ex.Message);
+                return;
+            }
+            if (project == null)
+            {
+                await Dialogs.ShowMessageAsync(this, "Couldn't print the project", "The project couldn't be found.");
+                return;
+            }
+            await ProjectPrinting.PrintAsync(this, _storage, project);
         }
 
-        private void FileCloseMenuItem_Click(object sender, RoutedEventArgs e)
+        /// <summary>Go to home: closes the project, onto Home.</summary>
+        private void GoHomeMenuItem_Click(object sender, RoutedEventArgs e) =>
+            MainWindow.Current?.CloseProjectFullscreen(MainWindow.HomeTag);
+
+        /// <summary>New > New project: closes this project, onto a new project's page.</summary>
+        private void NewProjectMenuItem_Click(object sender, RoutedEventArgs e) =>
+            MainWindow.Current?.CloseProjectFullscreen(MainWindow.NewProjectTag);
+
+        /// <summary>
+        /// New > Add piece: the project page's Add piece, from here. The piece goes on the end of the project, which is
+        /// laid out again to show it, and the view moves to it. (The page under this one reloads when the project closes.)
+        /// </summary>
+        private async void AddPieceMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            MainWindow.Current?.CloseProjectFullscreen();
+            if (_projectId is not Guid id || _storage == null) return;
+            if (await AddPieceForm.ShowAsync(this) is not AddPieceViewModel newPiece || _closed) return;
+
+            Project? project;
+            Piece piece;
+            try
+            {
+                // As it is on disk now, not as it was when it opened.
+                project = await _storage.LoadProjectAsync(id);
+                if (project == null)
+                {
+                    await Dialogs.ShowMessageAsync(this, "Couldn't add the piece", "The project couldn't be found.");
+                    return;
+                }
+                piece = await ProjectPieces.AddAsync(_storage, project, newPiece);
+            }
+            catch (Exception ex)
+            {
+                await Dialogs.ShowMessageAsync(this, "Couldn't add the piece", ex.Message);
+                return;
+            }
+            // Without a PDF it adds no pages: nothing here changes.
+            if (_closed || piece.Pdfs.Count == 0) return;
+
+            FullscreenTitle.Text = project.Name;
+            await LoadAndRenderPdfPagesAsync(project);
+            if (_closed) return;
+            // Its first page, once the pages have their places.
+            var added = _pieces.FirstOrDefault(p => p.Id == piece.Id);
+            if (added != null) JumpToPiece(added);
         }
+
+        #endregion
 
         #region Present view
 

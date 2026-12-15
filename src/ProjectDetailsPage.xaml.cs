@@ -319,6 +319,8 @@ namespace Sheet_Music_App
             OpenProjectButton.IsEnabled = _project?.HasMusicToShow() == true;
             // The PDF has the same pages, so it's the same: nothing to export without them. (And not again until one's done.)
             ExportPdfMenuItem.IsEnabled = !_exportingPdf && _project?.HasMusicToShow() == true;
+            // Print prints that PDF.
+            PrintMenuItem.IsEnabled = !ProjectPrinting.IsBusy && _project?.HasMusicToShow() == true;
             // (Card view has the add card instead.)
             NoPiecesText.Visibility = _pieceCards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (IsNewProject) UpdateAddProjectButton();
@@ -754,6 +756,19 @@ namespace Sheet_Music_App
             }
         }
 
+        /// <summary>Print: the pages Export PDF would save, in Windows' print dialog.</summary>
+        private async void PrintMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (_project == null || _storage == null || IsNewProject || ProjectPrinting.IsBusy) return;
+            // The print job is named after the project: the name showing, if it's still being edited.
+            await EndTitleEditAsync(save: true);
+
+            var print = ProjectPrinting.PrintAsync(this, _storage, _project);
+            UpdateCommandStates();
+            await print;
+            UpdateCommandStates();
+        }
+
         /// <summary>Says where the PDF was saved, and any PDFs it left out or put in as pictures, offering to show it.</summary>
         private Task ShowPdfExportedAsync(string path, PdfExportResult result)
         {
@@ -809,20 +824,7 @@ namespace Sheet_Music_App
             return file?.Path;
         }
 
-        private static async Task<int> GetPageCountAsync(string pdfPath)
-        {
-            if (!File.Exists(pdfPath)) return 0;
-            try
-            {
-                var file = await StorageFile.GetFileFromPathAsync(pdfPath);
-                return (int)(await WinPdf.PdfDocument.LoadFromFileAsync(file)).PageCount;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Couldn't read {pdfPath}: {ex}");
-                return 0;
-            }
-        }
+        private static Task<int> GetPageCountAsync(string pdfPath) => ProjectPieces.GetPageCountAsync(pdfPath);
 
         private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
         {
@@ -1009,21 +1011,7 @@ namespace Sheet_Music_App
         private async void AddPieceButton_Click(object sender, RoutedEventArgs e)
         {
             if (_project == null || _storage == null) return;
-
-            var newPiece = new AddPieceViewModel();
-            var content = new ContentControl
-            {
-                Content = newPiece,
-                ContentTemplate = (DataTemplate)Resources["AddPieceTemplate"],
-                IsTabStop = false,
-            };
-            var dialog = CreateDialog("Add piece", content, "Add", "Cancel");
-            // As when editing a piece, Add waits for a title or a composer.
-            dialog.IsPrimaryButtonEnabled = newPiece.IsValid;
-            newPiece.PropertyChanged += (_, _) => dialog.IsPrimaryButtonEnabled = newPiece.IsValid;
-            // (In case Add is pressed before the property change above has gone through.)
-            dialog.PrimaryButtonClick += (_, args) => args.Cancel = !newPiece.IsValid;
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await AddPieceForm.ShowAsync(this) is not AddPieceViewModel newPiece) return;
 
             var piece = new Piece { Title = newPiece.Title.Trim(), Composer = newPiece.Composer.Trim() };
             try
@@ -1044,15 +1032,6 @@ namespace Sheet_Music_App
             UpdateCommandStates();
             await SaveProjectAsync();
             _ = LoadThumbnailsAsync();
-        }
-
-        /// <summary>Add piece's Choose PDF (the button's DataContext is the dialog's AddPieceViewModel).</summary>
-        private async void ChooseNewPiecePdfButton_Click(object sender, RoutedEventArgs e)
-        {
-            if ((sender as FrameworkElement)?.DataContext is AddPieceViewModel newPiece && await PickPdfAsync() is string path)
-            {
-                newPiece.PdfPath = path;
-            }
         }
 
         /// <summary>
@@ -1090,20 +1069,7 @@ namespace Sheet_Music_App
             _ = LoadThumbnailsAsync();
         }
 
-        /// <summary>Asks for a PDF with File Explorer's file picker: its path, or null if none was chosen.</summary>
-        private static async Task<string?> PickPdfAsync()
-        {
-            var picker = new FileOpenPicker();
-            picker.FileTypeFilter.Add(".pdf");
-            picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
-            // A desktop app's picker needs its window.
-            if (App.AppWindow != null)
-            {
-                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.AppWindow));
-            }
-            var file = await picker.PickSingleFileAsync();
-            return file?.Path;
-        }
+        private static Task<string?> PickPdfAsync() => AddPieceForm.PickPdfAsync();
 
         /// <summary>
         /// A chosen PDF, for a piece: copied into the project (or for a new project, noted until it's added), with its
@@ -1117,20 +1083,9 @@ namespace Sheet_Music_App
             return pdf;
         }
 
-        /// <summary>
-        /// Copies a PDF into the project's pdfs folder for a new piece. It never replaces one that's there: each piece
-        /// has its own copy, so if another piece's PDF has the same name (it may be the same PDF, for another part of
-        /// it), this one is saved as "Name (1).pdf" and so on.
-        /// </summary>
-        private PdfDocument CopyPdfIntoProject(string sourcePath)
-        {
-            var pdfsFolder = Path.Combine(_storage!.GetProjectFolderPath(_project!), "pdfs");
-            Directory.CreateDirectory(pdfsFolder);
-            var namesInUse = _project!.Pieces.SelectMany(p => p.Pdfs ?? new List<PdfDocument>()).Select(pdf => pdf.FileName);
-            var fileName = PdfFileNames.Unique(Path.GetFileName(sourcePath), pdfsFolder, namesInUse);
-            File.Copy(sourcePath, Path.Combine(pdfsFolder, fileName), overwrite: false);
-            return new PdfDocument { Id = Guid.NewGuid(), FileName = fileName };
-        }
+        /// <summary>Copies a PDF into the project for a new piece (<see cref="ProjectPieces.CopyPdfIntoProject"/>).</summary>
+        private PdfDocument CopyPdfIntoProject(string sourcePath) =>
+            ProjectPieces.CopyPdfIntoProject(Path.Combine(_storage!.GetProjectFolderPath(_project!), "pdfs"), _project!, sourcePath);
 
         /// <summary>
         /// A new project's PDF for a new piece. It stays where it is until Add project copies it in, but gets its name

@@ -7,303 +7,456 @@
     KeyboardAcceleratorPlacementMode="Hidden">
 
     <Page.Resources>
-        <x:Double x:Key="RibbonHeight">96</x:Double>
+        <ResourceDictionary>
+            <!-- The line under a hovered ribbon tab (RibbonTabItemStyle): Word's light grey in light, and a brighter grey in
+                 dark, where the light theme's grey barely shows. All three themes are given, so it follows a theme switch
+                 while running. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <StaticResource x:Key="RibbonTabHoverMarkBrush" ResourceKey="TextFillColorDisabledBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <StaticResource x:Key="RibbonTabHoverMarkBrush" ResourceKey="ControlStrongStrokeColorDisabledBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <StaticResource x:Key="RibbonTabHoverMarkBrush" ResourceKey="TextFillColorDisabledBrush" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
 
-        <!-- One tab's worth of ribbon groups, laid out left to right -->
-        <Style x:Key="RibbonTabPanelStyle" TargetType="StackPanel">
-            <Setter Property="Orientation" Value="Horizontal" />
-            <Setter Property="Padding" Value="4,0" />
-        </Style>
+            <x:Double x:Key="RibbonHeight">96</x:Double>
 
-        <!-- A ribbon group: commands on top, caption along the bottom (as in Word) -->
-        <Style x:Key="RibbonGroupStyle" TargetType="Grid">
-            <Setter Property="MinWidth" Value="96" />
-            <Setter Property="Padding" Value="8,6,8,4" />
-        </Style>
+            <!-- One tab's worth of ribbon groups, laid out left to right -->
+            <Style x:Key="RibbonTabPanelStyle" TargetType="StackPanel">
+                <Setter Property="Orientation" Value="Horizontal" />
+                <Setter Property="Padding" Value="4,0" />
+            </Style>
 
-        <Style x:Key="RibbonGroupLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="0,2,0,0" />
-        </Style>
+            <!-- A ribbon group: commands on top, caption along the bottom (as in Word) -->
+            <Style x:Key="RibbonGroupStyle" TargetType="Grid">
+                <Setter Property="MinWidth" Value="96" />
+                <Setter Property="Padding" Value="8,6,8,4" />
+            </Style>
 
-        <Style x:Key="RibbonPlaceholderTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="HorizontalAlignment" Value="Center" />
-        </Style>
+            <Style x:Key="RibbonGroupLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="Margin" Value="0,2,0,0" />
+            </Style>
 
-        <Style x:Key="RibbonGroupSeparatorStyle" TargetType="Rectangle">
-            <Setter Property="Width" Value="1" />
-            <Setter Property="Margin" Value="0,8" />
-            <Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
-        </Style>
+            <Style x:Key="RibbonPlaceholderTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+            </Style>
 
-        <!-- Large ribbon command: icon above a caption, no chrome until hovered -->
-        <Style x:Key="RibbonLargeButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="MinWidth" Value="56" />
-            <Setter Property="Padding" Value="6,4" />
-            <Setter Property="VerticalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
+            <Style x:Key="RibbonGroupSeparatorStyle" TargetType="Rectangle">
+                <Setter Property="Width" Value="1" />
+                <Setter Property="Margin" Value="0,8" />
+                <Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            </Style>
 
-        <!-- TextBox without the built-in clear ("x") button, which would cover most of the narrow
-             zoom box. A copy of the WinUI 1.8 default TextBox template (generic.xaml) with the
-             DeleteButton and its ButtonStates visual states removed; everything else is unchanged. -->
-        <Style x:Key="TextBoxWithoutClearButtonStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Grid>
-                            <VisualStateManager.VisualStateGroups>
-                                <VisualStateGroup x:Name="CommonStates">
-                                    <VisualState x:Name="Normal" />
+            <!-- A ribbon tab, as in Word: just its name, with a short line under it: grey while hovered, the accent colour
+                 (and the name semibold) while it's the open tab, and a little wider while the open tab is hovered. The
+                 whole tab takes clicks, and tabs touch. A copy of the WinUI 1.8 SelectorBarItem template (generic.xaml)
+                 with the same parts and visual states, but these visuals in place of the pill. -->
+            <Style x:Key="RibbonTabItemStyle" TargetType="SelectorBarItem">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                <!-- 14 above the name, room for the line under it; 10 each side, so names are 20 apart as in Word. -->
+                <Setter Property="Padding" Value="10,14,10,0" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="FocusVisualMargin" Value="0" />
+                <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+                <Setter Property="FontWeight" Value="Normal" />
+                <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="SelectorBarItem">
+                            <Grid x:Name="PART_ContainerRoot" Background="{TemplateBinding Background}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CombinedStates">
+                                        <VisualState x:Name="UnselectedNormal" />
+                                        <VisualState x:Name="UnselectedPointerOver">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="HoverMark" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.083" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="UnselectedPressed">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="HoverMark" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_TextVisual" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="SelectedNormal">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="PART_TextVisual" Storyboard.TargetProperty="Opacity" To="0" Duration="0" />
+                                                <DoubleAnimation Storyboard.TargetName="SelectedTextVisual" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                                                <DoubleAnimation Storyboard.TargetName="PART_SelectionVisual" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SelectionMarkScale" Storyboard.TargetProperty="ScaleX">
+                                                    <SplineDoubleKeyFrame KeyTime="0:0:0.167" Value="1" KeySpline="0,0,0,1" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="SelectedPointerOver">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="PART_TextVisual" Storyboard.TargetProperty="Opacity" To="0" Duration="0" />
+                                                <DoubleAnimation Storyboard.TargetName="SelectedTextVisual" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                                                <DoubleAnimation Storyboard.TargetName="PART_SelectionVisual" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                                                <!-- 60% wider: about 10 past a short name at each side, as in Word. -->
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SelectionMarkScale" Storyboard.TargetProperty="ScaleX">
+                                                    <SplineDoubleKeyFrame KeyTime="0:0:0.167" Value="1.6" KeySpline="0,0,0,1" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="SelectedPressed">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="PART_TextVisual" Storyboard.TargetProperty="Opacity" To="0" Duration="0" />
+                                                <DoubleAnimation Storyboard.TargetName="SelectedTextVisual" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                                                <DoubleAnimation Storyboard.TargetName="PART_SelectionVisual" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SelectionMarkScale" Storyboard.TargetProperty="ScaleX">
+                                                    <SplineDoubleKeyFrame KeyTime="0:0:0.167" Value="1.6" KeySpline="0,0,0,1" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                    </VisualStateGroup>
 
-                                    <VisualState x:Name="Disabled">
-                                        <Storyboard>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="Background">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBackgroundDisabled}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="BorderBrush">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBorderBrushDisabled}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentElement" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlForegroundDisabled}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PlaceholderTextContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{Binding PlaceholderForeground, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={ThemeResource TextControlPlaceholderForegroundDisabled}}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                        </Storyboard>
-                                    </VisualState>
+                                    <VisualStateGroup x:Name="DisabledStates">
+                                        <VisualState x:Name="Enabled" />
+                                        <VisualState x:Name="Disabled">
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_TextVisual" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SelectedTextVisual" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_IconVisual" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_SelectionVisual" Storyboard.TargetProperty="Fill">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource AccentFillColorDisabledBrush}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
 
-                                    <VisualState x:Name="PointerOver">
-                                        <Storyboard>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="BorderBrush">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBorderBrushPointerOver}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="Background">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBackgroundPointerOver}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PlaceholderTextContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{Binding PlaceholderForeground, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={ThemeResource TextControlPlaceholderForegroundPointerOver}}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentElement" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlForegroundPointerOver}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                        </Storyboard>
-                                    </VisualState>
+                                <!-- The name, with the line under it as wide as the name. -->
+                                <Grid Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Orientation="Horizontal" Spacing="{ThemeResource SelectorBarItemSpacing}" HorizontalAlignment="Center">
+                                        <ContentPresenter x:Name="PART_IconVisual" Content="{TemplateBinding Icon}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center"
+                                                          Margin="{ThemeResource SelectorBarItemIconVisualMargin}" />
+                                        <Grid>
+                                            <!-- The semibold name of the open tab. Always laid out, so a tab is as wide either way
+                                                 and the tabs after it don't shift when it opens. -->
+                                            <TextBlock x:Name="SelectedTextVisual" Text="{TemplateBinding Text}" FontFamily="{TemplateBinding FontFamily}"
+                                                       FontSize="{TemplateBinding FontSize}" FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}"
+                                                       Opacity="0" TextWrapping="NoWrap" />
+                                            <TextBlock x:Name="PART_TextVisual" Text="{TemplateBinding Text}" FontFamily="{TemplateBinding FontFamily}"
+                                                       FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" Foreground="{TemplateBinding Foreground}"
+                                                       HorizontalAlignment="Center" TextWrapping="NoWrap" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <!-- 3 under the name (7 under its baseline, as in Word) and 5 above the ribbon. -->
+                                    <Rectangle x:Name="HoverMark" Grid.Row="1" Height="2" Margin="0,3,0,5" RadiusX="1" RadiusY="1"
+                                               Fill="{ThemeResource RibbonTabHoverMarkBrush}" Opacity="0" IsHitTestVisible="False" />
+                                    <Rectangle x:Name="PART_SelectionVisual" Grid.Row="1" Height="2" Margin="0,3,0,5" RadiusX="1" RadiusY="1"
+                                               Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0" IsHitTestVisible="False"
+                                               RenderTransformOrigin="0.5,0.5">
+                                        <Rectangle.RenderTransform>
+                                            <ScaleTransform x:Name="SelectionMarkScale" />
+                                        </Rectangle.RenderTransform>
+                                    </Rectangle>
+                                </Grid>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
 
-                                    <VisualState x:Name="Focused">
-                                        <Storyboard>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PlaceholderTextContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{Binding PlaceholderForeground, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={ThemeResource TextControlPlaceholderForegroundFocused}}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="Background">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBackgroundFocused}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="BorderBrush">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBorderBrushFocused}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="BorderThickness">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBorderThemeThicknessFocused}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentElement" Storyboard.TargetProperty="Foreground">
-                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlForegroundFocused}" />
-                                            </ObjectAnimationUsingKeyFrames>
-                                        </Storyboard>
-                                    </VisualState>
-                                </VisualStateGroup>
-                            </VisualStateManager.VisualStateGroups>
+            <!-- File: reads as one more tab name until hovered, when it lights up like a button. Its name lines up with the
+                 tabs' names (see the tab bar), and it touches the first tab. -->
+            <Style x:Key="RibbonFileButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="Padding" Value="10,5,10,5" />
+                <Setter Property="VerticalAlignment" Value="Top" />
+            </Style>
 
-                            <Border x:Name="BorderElement"
-                                    Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                    CornerRadius="{TemplateBinding CornerRadius}"
-                                    Control.IsTemplateFocusTarget="True"
-                                    MinWidth="{TemplateBinding MinWidth}"
-                                    MinHeight="{TemplateBinding MinHeight}" />
-                            <ScrollViewer x:Name="ContentElement"
-                                          HorizontalScrollMode="{TemplateBinding ScrollViewer.HorizontalScrollMode}"
-                                          HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
-                                          VerticalScrollMode="{TemplateBinding ScrollViewer.VerticalScrollMode}"
-                                          VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
-                                          IsHorizontalRailEnabled="{TemplateBinding ScrollViewer.IsHorizontalRailEnabled}"
-                                          IsVerticalRailEnabled="{TemplateBinding ScrollViewer.IsVerticalRailEnabled}"
-                                          IsDeferredScrollingEnabled="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}"
-                                          Margin="{TemplateBinding BorderThickness}"
-                                          Padding="{TemplateBinding Padding}"
-                                          Foreground="{TemplateBinding Foreground}"
-                                          IsTabStop="False"
-                                          AutomationProperties.AccessibilityView="Raw"
-                                          ZoomMode="Disabled" />
-                            <TextBlock x:Name="PlaceholderTextContentPresenter"
-                                       Foreground="{Binding PlaceholderForeground, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={ThemeResource TextControlPlaceholderForeground}}"
-                                       Margin="{TemplateBinding BorderThickness}"
-                                       Padding="{TemplateBinding Padding}"
-                                       Text="{TemplateBinding PlaceholderText}"
-                                       TextAlignment="{TemplateBinding TextAlignment}"
-                                       TextWrapping="{TemplateBinding TextWrapping}"
-                                       IsHitTestVisible="False" />
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+            <!-- Large ribbon command: icon above a caption, no chrome until hovered -->
+            <Style x:Key="RibbonLargeButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="MinWidth" Value="56" />
+                <Setter Property="Padding" Value="6,4" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
 
-        <Style x:Key="RibbonButtonCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="TextAlignment" Value="Center" />
-        </Style>
+            <!-- TextBox without the built-in clear ("x") button, which would cover most of the narrow
+                 zoom box. A copy of the WinUI 1.8 default TextBox template (generic.xaml) with the
+                 DeleteButton and its ButtonStates visual states removed; everything else is unchanged. -->
+            <Style x:Key="TextBoxWithoutClearButtonStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Grid>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
 
-        <!-- Small ribbon command: icon beside a caption, stacked in rows (as in Word).
-             It must be BasedOn the default style: an explicit Style replaces the implicit WinUI one,
-             and without BasedOn a Button falls back to the older square-cornered template. -->
-        <Style x:Key="RibbonSmallButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="Padding" Value="6,0" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="VerticalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
+                                        <VisualState x:Name="Disabled">
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBackgroundDisabled}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="BorderBrush">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBorderBrushDisabled}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentElement" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlForegroundDisabled}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PlaceholderTextContentPresenter" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{Binding PlaceholderForeground, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={ThemeResource TextControlPlaceholderForegroundDisabled}}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
 
-        <!-- The same for a DropDownButton. No BasedOn: its default style ("DefaultDropDownButtonStyle")
-             isn't a resource app XAML can look up, and referencing it crashes the page on load. It isn't
-             needed either: unlike Button, DropDownButton's built-in style is already the rounded one
-             (with the chevron), and it still supplies the template under this setter-only style. -->
-        <Style x:Key="RibbonSmallDropDownButtonStyle" TargetType="DropDownButton">
-            <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="Padding" Value="6,0" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="VerticalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
+                                        <VisualState x:Name="PointerOver">
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="BorderBrush">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBorderBrushPointerOver}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBackgroundPointerOver}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PlaceholderTextContentPresenter" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{Binding PlaceholderForeground, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={ThemeResource TextControlPlaceholderForegroundPointerOver}}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentElement" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlForegroundPointerOver}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
 
-        <!-- Jump to piece menu item with the composer in smaller text under the title.
-             MenuFlyoutItem only has Text, so the composer goes in Tag. Code-behind sets this as each
-             item's Template (not Style), so the rest of the default menu item style still applies.
-             A copy of the WinUI 1.8 MenuFlyoutItem template (generic.xaml, DefaultMenuFlyoutItemStyle)
-             with TextBlock wrapped in TextPanel next to SubtitleTextBlock; the placeholder margins
-             now go on TextPanel so both lines move together. The two StaticResource thicknesses
-             (MenuFlyoutItemMargin, MenuFlyoutItemThemePaddingNarrow) are inlined as their values,
-             since WinUI's internal StaticResources aren't always visible to app XAML.
-             Everything else is unchanged. -->
-        <ControlTemplate x:Key="MenuFlyoutItemWithSubtitleTemplate" TargetType="MenuFlyoutItem">
-            <Grid x:Name="LayoutRoot" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Margin="4,2,4,2" CornerRadius="{TemplateBinding CornerRadius}">
-                <VisualStateManager.VisualStateGroups>
-                    <VisualStateGroup x:Name="CommonStates">
-                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="Focused">
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PlaceholderTextContentPresenter" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{Binding PlaceholderForeground, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={ThemeResource TextControlPlaceholderForegroundFocused}}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBackgroundFocused}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="BorderBrush">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBorderBrushFocused}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BorderElement" Storyboard.TargetProperty="BorderThickness">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBorderThemeThicknessFocused}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentElement" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlForegroundFocused}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
 
-                        <VisualState x:Name="PointerOver">
-                            <VisualState.Setters>
-                                <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPointerOver}" />
-                                <Setter Target="TextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPointerOver}" />
-                                <Setter Target="IconContent.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPointerOver}" />
-                                <Setter Target="KeyboardAcceleratorTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver}" />
-                            </VisualState.Setters>
-                        </VisualState>
+                                <Border x:Name="BorderElement"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="{TemplateBinding CornerRadius}"
+                                        Control.IsTemplateFocusTarget="True"
+                                        MinWidth="{TemplateBinding MinWidth}"
+                                        MinHeight="{TemplateBinding MinHeight}" />
+                                <ScrollViewer x:Name="ContentElement"
+                                              HorizontalScrollMode="{TemplateBinding ScrollViewer.HorizontalScrollMode}"
+                                              HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                              VerticalScrollMode="{TemplateBinding ScrollViewer.VerticalScrollMode}"
+                                              VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
+                                              IsHorizontalRailEnabled="{TemplateBinding ScrollViewer.IsHorizontalRailEnabled}"
+                                              IsVerticalRailEnabled="{TemplateBinding ScrollViewer.IsVerticalRailEnabled}"
+                                              IsDeferredScrollingEnabled="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}"
+                                              Margin="{TemplateBinding BorderThickness}"
+                                              Padding="{TemplateBinding Padding}"
+                                              Foreground="{TemplateBinding Foreground}"
+                                              IsTabStop="False"
+                                              AutomationProperties.AccessibilityView="Raw"
+                                              ZoomMode="Disabled" />
+                                <TextBlock x:Name="PlaceholderTextContentPresenter"
+                                           Foreground="{Binding PlaceholderForeground, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={ThemeResource TextControlPlaceholderForeground}}"
+                                           Margin="{TemplateBinding BorderThickness}"
+                                           Padding="{TemplateBinding Padding}"
+                                           Text="{TemplateBinding PlaceholderText}"
+                                           TextAlignment="{TemplateBinding TextAlignment}"
+                                           TextWrapping="{TemplateBinding TextWrapping}"
+                                           IsHitTestVisible="False" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
 
-                        <VisualState x:Name="Pressed">
-                            <VisualState.Setters>
-                                <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPressed}" />
-                                <Setter Target="TextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPressed}" />
-                                <Setter Target="IconContent.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPressed}" />
-                                <Setter Target="KeyboardAcceleratorTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForegroundPressed}" />
-                            </VisualState.Setters>
-                        </VisualState>
+            <Style x:Key="RibbonButtonCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="TextAlignment" Value="Center" />
+            </Style>
 
-                        <VisualState x:Name="Disabled">
-                            <VisualState.Setters>
-                                <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundDisabled}" />
-                                <Setter Target="TextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
-                                <Setter Target="SubtitleTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
-                                <Setter Target="IconContent.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
-                                <Setter Target="KeyboardAcceleratorTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForegroundDisabled}" />
-                            </VisualState.Setters>
-                        </VisualState>
-                    </VisualStateGroup>
+            <!-- Small ribbon command: icon beside a caption, stacked in rows (as in Word).
+                 It must be BasedOn the default style: an explicit Style replaces the implicit WinUI one,
+                 and without BasedOn a Button falls back to the older square-cornered template. -->
+            <Style x:Key="RibbonSmallButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="Padding" Value="6,0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
 
-                    <VisualStateGroup x:Name="CheckPlaceholderStates">
-                        <VisualState x:Name="NoPlaceholder" />
-                        <VisualState x:Name="CheckPlaceholder">
-                            <VisualState.Setters>
-                                <Setter Target="TextPanel.Margin" Value="{ThemeResource MenuFlyoutItemPlaceholderThemeThickness}" />
-                            </VisualState.Setters>
-                        </VisualState>
-                        <VisualState x:Name="IconPlaceholder">
-                            <VisualState.Setters>
-                                <Setter Target="TextPanel.Margin" Value="{ThemeResource MenuFlyoutItemPlaceholderThemeThickness}" />
-                                <Setter Target="IconRoot.Visibility" Value="Visible" />
-                            </VisualState.Setters>
-                        </VisualState>
-                        <VisualState x:Name="CheckAndIconPlaceholder">
-                            <VisualState.Setters>
-                                <Setter Target="TextPanel.Margin" Value="{ThemeResource MenuFlyoutItemDoublePlaceholderThemeThickness}" />
-                                <Setter Target="IconRoot.Margin" Value="{ThemeResource MenuFlyoutItemPlaceholderThemeThickness}" />
-                                <Setter Target="IconRoot.Visibility" Value="Visible" />
-                            </VisualState.Setters>
-                        </VisualState>
-                    </VisualStateGroup>
+            <!-- The same for a DropDownButton. No BasedOn: its default style ("DefaultDropDownButtonStyle")
+                 isn't a resource app XAML can look up, and referencing it crashes the page on load. It isn't
+                 needed either: unlike Button, DropDownButton's built-in style is already the rounded one
+                 (with the chevron), and it still supplies the template under this setter-only style. -->
+            <Style x:Key="RibbonSmallDropDownButtonStyle" TargetType="DropDownButton">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="Padding" Value="6,0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
 
-                    <!-- Narrow padding is only applied when flyout was invoked with pen, mouse or keyboard. -->
-                    <!-- Default padding is applied for all other cases including touch. -->
-                    <VisualStateGroup x:Name="PaddingSizeStates">
-                        <VisualState x:Name="DefaultPadding" />
-                        <VisualState x:Name="NarrowPadding">
-                            <Storyboard>
-                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Padding">
-                                    <DiscreteObjectKeyFrame KeyTime="0" Value="11,4,11,7" />
-                                </ObjectAnimationUsingKeyFrames>
-                            </Storyboard>
-                        </VisualState>
-                    </VisualStateGroup>
+            <!-- Jump to piece menu item with the composer in smaller text under the title.
+                 MenuFlyoutItem only has Text, so the composer goes in Tag. Code-behind sets this as each
+                 item's Template (not Style), so the rest of the default menu item style still applies.
+                 A copy of the WinUI 1.8 MenuFlyoutItem template (generic.xaml, DefaultMenuFlyoutItemStyle)
+                 with TextBlock wrapped in TextPanel next to SubtitleTextBlock; the placeholder margins
+                 now go on TextPanel so both lines move together. The two StaticResource thicknesses
+                 (MenuFlyoutItemMargin, MenuFlyoutItemThemePaddingNarrow) are inlined as their values,
+                 since WinUI's internal StaticResources aren't always visible to app XAML.
+                 Everything else is unchanged. -->
+            <ControlTemplate x:Key="MenuFlyoutItemWithSubtitleTemplate" TargetType="MenuFlyoutItem">
+                <Grid x:Name="LayoutRoot" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Margin="4,2,4,2" CornerRadius="{TemplateBinding CornerRadius}">
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="CommonStates">
+                            <VisualState x:Name="Normal" />
 
-                    <VisualStateGroup x:Name="KeyboardAcceleratorTextVisibility">
-                        <VisualState x:Name="KeyboardAcceleratorTextCollapsed" />
-                        <VisualState x:Name="KeyboardAcceleratorTextVisible">
-                            <VisualState.Setters>
-                                <Setter Target="KeyboardAcceleratorTextBlock.Visibility" Value="Visible" />
-                            </VisualState.Setters>
-                        </VisualState>
-                    </VisualStateGroup>
-                </VisualStateManager.VisualStateGroups>
+                            <VisualState x:Name="PointerOver">
+                                <VisualState.Setters>
+                                    <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPointerOver}" />
+                                    <Setter Target="TextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPointerOver}" />
+                                    <Setter Target="IconContent.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPointerOver}" />
+                                    <Setter Target="KeyboardAcceleratorTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver}" />
+                                </VisualState.Setters>
+                            </VisualState>
 
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Viewbox x:Name="IconRoot" HorizontalAlignment="Left" VerticalAlignment="Center" Width="16" Height="16" Visibility="Collapsed">
-                    <ContentPresenter x:Name="IconContent" Content="{TemplateBinding Icon}" Foreground="{TemplateBinding Foreground}" />
-                </Viewbox>
-                <StackPanel x:Name="TextPanel" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
-                    <TextBlock x:Name="TextBlock" Text="{TemplateBinding Text}" TextTrimming="{ThemeResource MenuFlyoutItemTextTrimming}" Foreground="{TemplateBinding Foreground}" />
-                    <TextBlock x:Name="SubtitleTextBlock"
-                               Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
-                               Style="{ThemeResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextTrimming="CharacterEllipsis"
-                               TextWrapping="NoWrap" />
-                </StackPanel>
-                <TextBlock x:Name="KeyboardAcceleratorTextBlock" Grid.Column="1" Style="{ThemeResource CaptionTextBlockStyle}" Text="{TemplateBinding KeyboardAcceleratorTextOverride}" MinWidth="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KeyboardAcceleratorTextMinWidth}" Margin="24,4,0,0" Foreground="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForeground}" TextAlignment="Right" HorizontalAlignment="Right" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
-            </Grid>
-        </ControlTemplate>
+                            <VisualState x:Name="Pressed">
+                                <VisualState.Setters>
+                                    <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundPressed}" />
+                                    <Setter Target="TextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPressed}" />
+                                    <Setter Target="IconContent.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundPressed}" />
+                                    <Setter Target="KeyboardAcceleratorTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForegroundPressed}" />
+                                </VisualState.Setters>
+                            </VisualState>
 
-        <!-- Square, icon-only small ribbon command -->
-        <Style x:Key="RibbonIconButtonStyle" TargetType="Button" BasedOn="{StaticResource RibbonSmallButtonStyle}">
-            <Setter Property="Width" Value="32" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-        </Style>
+                            <VisualState x:Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Target="LayoutRoot.Background" Value="{ThemeResource MenuFlyoutItemBackgroundDisabled}" />
+                                    <Setter Target="TextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
+                                    <Setter Target="SubtitleTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
+                                    <Setter Target="IconContent.Foreground" Value="{ThemeResource MenuFlyoutItemForegroundDisabled}" />
+                                    <Setter Target="KeyboardAcceleratorTextBlock.Foreground" Value="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForegroundDisabled}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+
+                        <VisualStateGroup x:Name="CheckPlaceholderStates">
+                            <VisualState x:Name="NoPlaceholder" />
+                            <VisualState x:Name="CheckPlaceholder">
+                                <VisualState.Setters>
+                                    <Setter Target="TextPanel.Margin" Value="{ThemeResource MenuFlyoutItemPlaceholderThemeThickness}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="IconPlaceholder">
+                                <VisualState.Setters>
+                                    <Setter Target="TextPanel.Margin" Value="{ThemeResource MenuFlyoutItemPlaceholderThemeThickness}" />
+                                    <Setter Target="IconRoot.Visibility" Value="Visible" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="CheckAndIconPlaceholder">
+                                <VisualState.Setters>
+                                    <Setter Target="TextPanel.Margin" Value="{ThemeResource MenuFlyoutItemDoublePlaceholderThemeThickness}" />
+                                    <Setter Target="IconRoot.Margin" Value="{ThemeResource MenuFlyoutItemPlaceholderThemeThickness}" />
+                                    <Setter Target="IconRoot.Visibility" Value="Visible" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+
+                        <!-- Narrow padding is only applied when flyout was invoked with pen, mouse or keyboard. -->
+                        <!-- Default padding is applied for all other cases including touch. -->
+                        <VisualStateGroup x:Name="PaddingSizeStates">
+                            <VisualState x:Name="DefaultPadding" />
+                            <VisualState x:Name="NarrowPadding">
+                                <Storyboard>
+                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="LayoutRoot" Storyboard.TargetProperty="Padding">
+                                        <DiscreteObjectKeyFrame KeyTime="0" Value="11,4,11,7" />
+                                    </ObjectAnimationUsingKeyFrames>
+                                </Storyboard>
+                            </VisualState>
+                        </VisualStateGroup>
+
+                        <VisualStateGroup x:Name="KeyboardAcceleratorTextVisibility">
+                            <VisualState x:Name="KeyboardAcceleratorTextCollapsed" />
+                            <VisualState x:Name="KeyboardAcceleratorTextVisible">
+                                <VisualState.Setters>
+                                    <Setter Target="KeyboardAcceleratorTextBlock.Visibility" Value="Visible" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Viewbox x:Name="IconRoot" HorizontalAlignment="Left" VerticalAlignment="Center" Width="16" Height="16" Visibility="Collapsed">
+                        <ContentPresenter x:Name="IconContent" Content="{TemplateBinding Icon}" Foreground="{TemplateBinding Foreground}" />
+                    </Viewbox>
+                    <StackPanel x:Name="TextPanel" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                        <TextBlock x:Name="TextBlock" Text="{TemplateBinding Text}" TextTrimming="{ThemeResource MenuFlyoutItemTextTrimming}" Foreground="{TemplateBinding Foreground}" />
+                        <TextBlock x:Name="SubtitleTextBlock"
+                                   Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap" />
+                    </StackPanel>
+                    <TextBlock x:Name="KeyboardAcceleratorTextBlock" Grid.Column="1" Style="{ThemeResource CaptionTextBlockStyle}" Text="{TemplateBinding KeyboardAcceleratorTextOverride}" MinWidth="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KeyboardAcceleratorTextMinWidth}" Margin="24,4,0,0" Foreground="{ThemeResource MenuFlyoutItemKeyboardAcceleratorTextForeground}" TextAlignment="Right" HorizontalAlignment="Right" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+                </Grid>
+            </ControlTemplate>
+
+            <!-- Square, icon-only small ribbon command -->
+            <Style x:Key="RibbonIconButtonStyle" TargetType="Button" BasedOn="{StaticResource RibbonSmallButtonStyle}">
+                <Setter Property="Width" Value="32" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+            </Style>
+        </ResourceDictionary>
     </Page.Resources>
 
     <Grid xmlns:controls="using:Microsoft.UI.Xaml.Controls">
@@ -318,31 +471,60 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Tab bar -->
-            <Grid Grid.Row="0" Padding="12">
+            <!-- Tab bar. No padding along the bottom: the tabs reach down to the ribbon, as in Word, with the line
+                 under the open tab's name 5 above it. -->
+            <Grid Grid.Row="0" Padding="12,12,12,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left area: File button and selector bar -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="12" Grid.Column="0">
-                    <!-- File button with dropdown -->
-                    <Button x:Name="FileButton" Content="File" HorizontalAlignment="Left">
+                <!-- Left area: File button and selector bar, touching -->
+                <StackPanel Orientation="Horizontal" Grid.Column="0">
+                    <!-- File button with dropdown. 8 down, so its name lines up with the tabs' names (14 down in theirs). -->
+                    <Button x:Name="FileButton" Content="File" Style="{StaticResource RibbonFileButtonStyle}" Margin="0,8,0,0">
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                <MenuFlyoutItem Text="Save" Click="FileSaveMenuItem_Click" />
-                                <MenuFlyoutItem Text="Close" Click="FileCloseMenuItem_Click" />
+                                <MenuFlyoutItem Text="Go to home" Click="GoHomeMenuItem_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE80F;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutSubItem Text="New">
+                                    <MenuFlyoutSubItem.Icon>
+                                        <FontIcon Glyph="&#xE710;" />
+                                    </MenuFlyoutSubItem.Icon>
+                                    <!-- Adds a piece to this project (as the project page's Add piece does), then shows it. -->
+                                    <MenuFlyoutItem x:Name="AddPieceMenuItem" Text="Add piece" Click="AddPieceMenuItem_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8D6;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <!-- Closes this project and starts a new one on its own page. -->
+                                    <MenuFlyoutItem Text="New project" Click="NewProjectMenuItem_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8F4;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyoutSubItem>
+                                <!-- The pages Export PDF would save, in Windows' print dialog. -->
+                                <MenuFlyoutItem Text="Print" Click="PrintMenuItem_Click" KeyboardAcceleratorTextOverride="Ctrl+P">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE749;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
 
                     <!-- Selector bar for ribbon tabs -->
-                    <controls:SelectorBar x:Name="RibbonSelectorBar" SelectionChanged="RibbonSelector_SelectionChanged" HorizontalAlignment="Left" VerticalAlignment="Center">
-                        <controls:SelectorBarItem x:Name="DrawItem" Text="Draw" />
-                        <controls:SelectorBarItem x:Name="InsertItem" Text="Insert" />
-                        <controls:SelectorBarItem x:Name="ViewItem" Text="View" />
+                    <controls:SelectorBar x:Name="RibbonSelectorBar" SelectionChanged="RibbonSelector_SelectionChanged" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                                          Padding="0" PreviewKeyDown="RibbonSelectorBar_PreviewKeyDown">
+                        <controls:SelectorBarItem x:Name="DrawItem" Text="Draw" Style="{StaticResource RibbonTabItemStyle}" />
+                        <controls:SelectorBarItem x:Name="InsertItem" Text="Insert" Style="{StaticResource RibbonTabItemStyle}" />
+                        <controls:SelectorBarItem x:Name="ViewItem" Text="View" Style="{StaticResource RibbonTabItemStyle}" />
                     </controls:SelectorBar>
                 </StackPanel>
 
@@ -373,12 +555,18 @@
                     Padding="12,0,12,0"
                     SizeChanged="RibbonHost_SizeChanged">
                 <!-- Word-style ribbon: a fixed-height command band made of labelled groups.
-                     The height stays the same across tabs so the document doesn't jump when switching. -->
-                <Border Height="{StaticResource RibbonHeight}"
+                     The height stays the same across tabs so the document doesn't jump when switching.
+                     RibbonSlide moves it up out of sight (RibbonHost clips it) for the open and close
+                     animations in "Show tabs only". -->
+                <Border x:Name="RibbonBand"
+                        Height="{StaticResource RibbonHeight}"
                         Background="{ThemeResource LayerFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         CornerRadius="{StaticResource OverlayCornerRadius}">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="RibbonSlide" />
+                    </Border.RenderTransform>
                     <Grid>
                         <ScrollViewer HorizontalScrollMode="Auto"
                                       HorizontalScrollBarVisibility="Hidden"

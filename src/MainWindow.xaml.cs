@@ -92,22 +92,41 @@ namespace Sheet_Music_App
             FullscreenFrame.Navigate(typeof(ProjectFullscreenPage), projectId);
         }
 
-        // Close fullscreen overlay and restore navigation
-        public void CloseProjectFullscreen()
+        /// <summary>The navigation items' tags: for <see cref="CloseProjectFullscreen"/>'s page to show.</summary>
+        public const string HomeTag = "Home";
+        public const string NewProjectTag = "NewProject";
+
+        /// <summary>
+        /// Closes the open project, back to the page under it, or with <paramref name="thenShow"/> (a navigation item's
+        /// tag, such as <see cref="HomeTag"/>) on to that page, as if its item were clicked.
+        /// </summary>
+        public void CloseProjectFullscreen(string? thenShow = null)
         {
             // hide overlay and bring the navigation back
             FullscreenOverlay.Visibility = Visibility.Collapsed;
             FullscreenFrame.Content = null;
             nvSample.Visibility = Visibility.Visible;
 
-            // The selection of the page under the overlay.
-            SelectNavItemForPage();
+            var pageUnder = ContentFrame.Content;
+            if (thenShow != null) NavigateToItem(thenShow);
 
-            // The project page under the overlay shows when the project was last opened, which opening it just changed.
-            if (ContentFrame.Content is ProjectDetailsPage details)
+            // Still the page under the overlay (not left for another, which loads itself), it may be out of date: opening
+            // the project records when it was opened (which the project page shows), and its File menu can add pieces.
+            if (ReferenceEquals(ContentFrame.Content, pageUnder))
             {
-                _ = details.ReloadAsync();
+                switch (pageUnder)
+                {
+                    case ProjectDetailsPage details:
+                        _ = details.ReloadAsync();
+                        break;
+                    case HomePage home:
+                        _ = home.ReloadAsync();
+                        break;
+                }
             }
+
+            // The selection of the page showing.
+            SelectNavItemForPage();
         }
 
         /// <summary>
@@ -392,7 +411,7 @@ namespace Sheet_Music_App
                         ContentFrame.Navigate(typeof(SettingsPage));
                     }
                     break;
-                case "NewProject":
+                case NewProjectTag:
                     // Not again while a new project is open: what's been entered would be lost.
                     if (ContentFrame.Content is not ProjectDetailsPage { IsNewProject: true })
                     {
