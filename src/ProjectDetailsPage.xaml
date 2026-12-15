@@ -2,7 +2,8 @@
     x:Class="Sheet_Music_App.ProjectDetailsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:Sheet_Music_App">
+    xmlns:local="using:Sheet_Music_App"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
 
     <Page.Resources>
         <ResourceDictionary>
@@ -350,18 +351,42 @@
                         </Button>
                     </StackPanel>
 
-                    <!-- Card view or details view: the checked one is the view shown (ShowPieceView keeps exactly one
-                         checked). The choice is remembered for every project. -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                        <ToggleButton x:Name="CardViewButton" Click="PieceViewButton_Click"
-                                      AutomationProperties.Name="Card view" ToolTipService.ToolTip="Card view">
-                            <FontIcon Glyph="&#xECA5;" FontSize="16" />
-                        </ToggleButton>
-                        <ToggleButton x:Name="DetailsViewButton" Click="PieceViewButton_Click"
-                                      AutomationProperties.Name="Details view" ToolTipService.ToolTip="Details view">
-                            <FontIcon Glyph="&#xE8FD;" FontSize="16" />
-                        </ToggleButton>
-                    </StackPanel>
+                    <!-- Card view or details view, as icons in a segmented control like Windows Settings' view
+                         switchers: the selected one is the view shown. The choice is remembered for every project. -->
+                    <toolkit:Segmented x:Name="PieceViewSwitcher" Grid.Column="1" VerticalAlignment="Center"
+                                       AutomationProperties.Name="View" SelectionChanged="PieceViewSwitcher_SelectionChanged">
+                        <!-- The selected item draws its own border right over the switcher's, and in dark theme the two
+                             translucent whites add up, so that side of the switcher's border looked brighter. Dark theme
+                             leaves the selected item's border out; the others keep the toolkit's own brush (every theme
+                             listed, so a theme switch while the app runs still finds it). -->
+                        <toolkit:Segmented.Resources>
+                            <ResourceDictionary>
+                                <ResourceDictionary.ThemeDictionaries>
+                                    <ResourceDictionary x:Key="Default">
+                                        <SolidColorBrush x:Key="SegmentedItemBorderBrushSelected" Color="Transparent" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="Light">
+                                        <StaticResource x:Key="SegmentedItemBorderBrushSelected" ResourceKey="ControlElevationBorderBrush" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="HighContrast">
+                                        <StaticResource x:Key="SegmentedItemBorderBrushSelected" ResourceKey="ControlElevationBorderBrush" />
+                                    </ResourceDictionary>
+                                </ResourceDictionary.ThemeDictionaries>
+                            </ResourceDictionary>
+                        </toolkit:Segmented.Resources>
+                        <toolkit:SegmentedItem x:Name="CardViewItem" AutomationProperties.Name="Card view"
+                                               ToolTipService.ToolTip="Card view">
+                            <toolkit:SegmentedItem.Icon>
+                                <FontIcon Glyph="&#xECA5;" />
+                            </toolkit:SegmentedItem.Icon>
+                        </toolkit:SegmentedItem>
+                        <toolkit:SegmentedItem x:Name="DetailsViewItem" AutomationProperties.Name="Details view"
+                                               ToolTipService.ToolTip="Details view">
+                            <toolkit:SegmentedItem.Icon>
+                                <FontIcon Glyph="&#xE8FD;" />
+                            </toolkit:SegmentedItem.Icon>
+                        </toolkit:SegmentedItem>
+                    </toolkit:Segmented>
                 </Grid>
 
                 <!-- Card view: the piece cards, then the add card. They share a layout: the card itself starts 24px

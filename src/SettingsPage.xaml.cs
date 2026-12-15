@@ -15,11 +15,18 @@ namespace Sheet_Music_App
 {
     public sealed partial class SettingsPage : Page
     {
+        // The page width from which About goes beside the settings rather than under them: the page's 36 + 36 margins,
+        // About's 300 column (its 24 gap included), and 476 for the cards (the narrowest a settings card gets before it
+        // puts its control under its text), rounded up. So the cards beside About never wrap: they're 508 at least.
+        private const double WideLayoutMinWidth = 880;
+
         public SettingsPage()
         {
             this.InitializeComponent();
             InitializeStorageSettings();
             InitializeThemeAndNav();
+            SizeChanged += (_, e) =>
+                VisualStateManager.GoToState(this, e.NewSize.Width >= WideLayoutMinWidth ? "WideState" : "NarrowState", false);
         }
 
         private void InitializeThemeAndNav()

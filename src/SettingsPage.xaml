@@ -6,131 +6,148 @@
     xmlns:local="using:Sheet_Music_App"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
 
-    <Grid x:Name="LayoutRoot" Padding="36">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition x:Name="RightColumnDef" 
-                              Width="320" />
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+    <Page.Resources>
+        <!-- A section's heading over its cards, as in Windows Settings. The About panel's heading uses it too, so beside
+             the cards it lines up with the first section's. -->
+        <Style x:Key="SettingsSectionHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Margin" Value="1,30,0,6" />
+        </Style>
+    </Page.Resources>
 
-        <!-- Visual states: default layout stacks right column below; Wide places it to the right -->
+    <!-- Laid out like a project's page: it scrolls, has the same margins and title size, and its content stops
+         growing at 1040 wide. -->
+    <ScrollViewer>
+        <!-- On the page's root element, where GoToState looks for them. -->
         <VisualStateManager.VisualStateGroups>
-                <VisualStateGroup x:Name="AdaptiveStates">
-                    <VisualState x:Name="NarrowState">
-                        <VisualState.StateTriggers>
-                            <AdaptiveTrigger MinWindowWidth="0" />
-                        </VisualState.StateTriggers>
-                        <VisualState.Setters>
-                            <!-- Move right column content below; remove second column by setting width to 0 and span main across both columns -->
-                            <Setter Target="RightColumnHolder.(Grid.Row)" Value="1" />
-                            <Setter Target="RightColumnHolder.(Grid.Column)" Value="0" />
-                            <Setter Target="RightColumnDef.Width" Value="0" />
-                            <Setter Target="MainStack.(Grid.ColumnSpan)" Value="2" />
-                        </VisualState.Setters>
-                    </VisualState>
-                    <VisualState x:Name="WideState">
-                        <VisualState.StateTriggers>
-                            <AdaptiveTrigger MinWindowWidth="700" />
-                        </VisualState.StateTriggers>
-                        <VisualState.Setters>
-                            <Setter Target="RightColumnHolder.(Grid.Row)" Value="0" />
-                            <Setter Target="RightColumnHolder.(Grid.Column)" Value="1" />
-                            <Setter Target="RightColumnDef.Width" Value="320" />
-                            <Setter Target="MainStack.(Grid.ColumnSpan)" Value="1" />
-                        </VisualState.Setters>
-                    </VisualState>
-                </VisualStateGroup>
+            <VisualStateGroup x:Name="LayoutStates">
+                <VisualState x:Name="NarrowState" />
+                <VisualState x:Name="WideState">
+                    <VisualState.Setters>
+                        <Setter Target="AboutColumn.Width" Value="300" />
+                        <Setter Target="AboutPanel.(Grid.Row)" Value="1" />
+                        <Setter Target="AboutPanel.(Grid.Column)" Value="1" />
+                        <Setter Target="AboutPanel.Margin" Value="24,0,0,0" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
-        <!-- Main column content -->
-        <StackPanel x:Name="MainStack" Grid.Row="0" Grid.Column="0" Spacing="4" HorizontalAlignment="Stretch">
-            <TextBlock Text="Settings" FontSize="40" FontWeight="SemiBold" />
-			<Border Height="12" />
-            <TextBlock Text="Appearance" FontSize="14" FontWeight="SemiBold" />
-			<Border Height="2" />
-            <!-- App theme settings card (moved functionality from expander) -->
-            <toolkit:SettingsCard Header="App theme" Description="Select which app theme to display">
-				<toolkit:SettingsCard.HeaderIcon>
-                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE790;" />
-                </toolkit:SettingsCard.HeaderIcon>
-                <ComboBox x:Name="ThemeCombo" SelectionChanged="ThemeCombo_SelectionChanged">
-                    <ComboBoxItem Content="Light" />
-                    <ComboBoxItem Content="Dark" />
-                    <ComboBoxItem Content="Use system setting" />
-                </ComboBox>
-            </toolkit:SettingsCard>
+        <Grid Padding="36,24,36,36">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="1040" />
+            </Grid.ColumnDefinitions>
 
-			<toolkit:SettingsCard Header="Navigation">
-				<toolkit:SettingsCard.HeaderIcon>
-                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE90C;" />
-                </toolkit:SettingsCard.HeaderIcon>
-                <ComboBox x:Name="NavStyleCombo" SelectionChanged="NavStyleCombo_SelectionChanged">
-                    <ComboBoxItem Content="Left" />
-                    <ComboBoxItem Content="Top" />
-                </ComboBox>
-            </toolkit:SettingsCard>
+            <!-- The settings, with About beside them (WideState, above) or under them (NarrowState). SizeChanged in
+                 the code picks the state from the page's own width, so the navigation pane's width counts. -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="AboutColumn" Width="0" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-			<toolkit:SettingsExpander Description="Select where to save files" Header="Save location">
-				<toolkit:SettingsExpander.HeaderIcon>
-					<FontIcon Glyph="&#xE74E;" />
-				</toolkit:SettingsExpander.HeaderIcon>
-            <toolkit:SettingsExpander.Items>
-                <toolkit:SettingsCard>
-                    <toolkit:SettingsCard.Description>
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="Choose where projects and related files are stored." TextWrapping="Wrap" />
-                            <ComboBox x:Name="StorageProviderCombo" SelectionChanged="StorageProviderCombo_SelectionChanged">
-                                <!-- Disabled (with a tooltip) when OneDrive isn't set up on this PC -->
-                                <ComboBoxItem x:Name="OneDriveStorageItem" Content="OneDrive" />
-                                <ComboBoxItem x:Name="LocalStorageItem" Content="Local" />
-                            </ComboBox>
+                <!-- 6 down, so it lines up with a project's name (text in a box, 6 in from the top). -->
+                <TextBlock Grid.ColumnSpan="2" Text="Settings" FontSize="28" FontWeight="SemiBold" Margin="0,6,0,0" />
 
-                            <!-- Local only: the folder projects are saved in, and Browse to choose another -->
-                            <StackPanel x:Name="LocalFolderPathPanel" Orientation="Horizontal" Spacing="8">
-                                <TextBox x:Name="SaveFolderPathTextBox"
-                                         Width="420"
-                                         IsReadOnly="True"
-                                         AutomationProperties.Name="Save folder" />
-                                <Button x:Name="BrowseLocalFolderButton" Content="Browse..." Click="BrowseLocalFolderButton_Click" />
-                            </StackPanel>
+                <StackPanel x:Name="SettingsPanel" Grid.Row="1" Spacing="4">
+                    <TextBlock Text="Appearance" Style="{StaticResource SettingsSectionHeaderStyle}" />
 
-                            <!-- Reset to default is Local only, and greyed out while the default folder is in use.
-                                 Open folder opens the save folder (local or OneDrive) in File Explorer. -->
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button x:Name="ResetLocalFolderButton" Content="Reset to default" Click="ResetLocalFolderButton_Click" />
-                                <Button x:Name="OpenSaveFolderButton" Content="Open folder" Click="OpenSaveFolderButton_Click" />
-                            </StackPanel>
+                    <toolkit:SettingsCard Header="App theme" Description="Select which app theme to display">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE790;" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="ThemeCombo" SelectionChanged="ThemeCombo_SelectionChanged">
+                            <ComboBoxItem Content="Light" />
+                            <ComboBoxItem Content="Dark" />
+                            <ComboBoxItem Content="Use system setting" />
+                        </ComboBox>
+                    </toolkit:SettingsCard>
 
-                            <!-- Shown while projects are being moved to a new location -->
-                            <StackPanel x:Name="SaveLocationStatusPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
-                                <ProgressRing x:Name="SaveLocationProgressRing" Width="16" Height="16" IsActive="False" />
-                                <TextBlock x:Name="SaveLocationStatusText" VerticalAlignment="Center" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </StackPanel>
-                    </toolkit:SettingsCard.Description>
-                </toolkit:SettingsCard>
-            </toolkit:SettingsExpander.Items>
-			</toolkit:SettingsExpander>
+                    <toolkit:SettingsCard Header="Navigation" Description="Show the navigation menu on the left or at the top">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE90C;" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="NavStyleCombo" SelectionChanged="NavStyleCombo_SelectionChanged">
+                            <ComboBoxItem Content="Left" />
+                            <ComboBoxItem Content="Top" />
+                        </ComboBox>
+                    </toolkit:SettingsCard>
 
-        
-	
-	</StackPanel>
+                    <TextBlock Text="Storage" Style="{StaticResource SettingsSectionHeaderStyle}" />
 
-        <!-- Right column: About / links -->
-        <StackPanel x:Name="RightColumnHolder" Grid.Row="1" Grid.Column="0" Margin="24,0,0,0" Spacing="4">
-            <TextBlock Text="About Sheet Music App" FontWeight="SemiBold" />
-			<Border Height="2" />
-            <TextBlock TextWrapping="Wrap" Foreground="#BBBBBB" FontSize="12" xml:space="preserve">Sheet Music App 1.0.0 </TextBlock>
-			<TextBlock TextWrapping="Wrap" Foreground="#BBBBBB" FontSize="12" xml:space="preserve">© 2026 Ross Moore. All rights reserved.</TextBlock>
+                    <toolkit:SettingsExpander Header="Save location" Description="Select where to save files">
+                        <!-- A card hides its icon, and puts its control under its text, when it gets narrow. This one's
+                             header is 42 narrower than a card (the chevron's room), so it gets the same widths less 42:
+                             every card then changes at the same page width. (Stock: 476 and 286.) -->
+                        <toolkit:SettingsExpander.Resources>
+                            <x:Double x:Key="SettingsCardWrapThreshold">434</x:Double>
+                            <x:Double x:Key="SettingsCardWrapNoIconThreshold">244</x:Double>
+                        </toolkit:SettingsExpander.Resources>
+                        <toolkit:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE74E;" />
+                        </toolkit:SettingsExpander.HeaderIcon>
+                        <toolkit:SettingsExpander.Items>
+                            <toolkit:SettingsCard>
+                                <toolkit:SettingsCard.Description>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Choose where projects and related files are stored." TextWrapping="Wrap" />
+                                        <ComboBox x:Name="StorageProviderCombo" SelectionChanged="StorageProviderCombo_SelectionChanged">
+                                            <!-- Disabled (with a tooltip) when OneDrive isn't set up on this PC -->
+                                            <ComboBoxItem x:Name="OneDriveStorageItem" Content="OneDrive" />
+                                            <ComboBoxItem x:Name="LocalStorageItem" Content="Local" />
+                                        </ComboBox>
 
-            
-            <HyperlinkButton Content="License Terms" Click="Link_Licence"/>
-            <HyperlinkButton Content="GitHub Repository" Click="Link_GitHub"/>
-            <HyperlinkButton Content="Send feedback" Click="Link_Feedback"/>
-        </StackPanel>
-    </Grid>
+                                        <!-- Local only: the folder projects are saved in, and Browse to choose another.
+                                             The box narrows with the page, up to 420 wide. -->
+                                        <Grid x:Name="LocalFolderPathPanel" ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" MaxWidth="420" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="SaveFolderPathTextBox"
+                                                     IsReadOnly="True"
+                                                     AutomationProperties.Name="Save folder" />
+                                            <Button x:Name="BrowseLocalFolderButton" Grid.Column="1" Content="Browse..." Click="BrowseLocalFolderButton_Click" />
+                                        </Grid>
+
+                                        <!-- Reset to default is Local only, and greyed out while the default folder is in use.
+                                             Open folder opens the save folder (local or OneDrive) in File Explorer. -->
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button x:Name="ResetLocalFolderButton" Content="Reset to default" Click="ResetLocalFolderButton_Click" />
+                                            <Button x:Name="OpenSaveFolderButton" Content="Open folder" Click="OpenSaveFolderButton_Click" />
+                                        </StackPanel>
+
+                                        <!-- Shown while projects are being moved to a new location -->
+                                        <StackPanel x:Name="SaveLocationStatusPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                                            <ProgressRing x:Name="SaveLocationProgressRing" Width="16" Height="16" IsActive="False" />
+                                            <TextBlock x:Name="SaveLocationStatusText" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </toolkit:SettingsCard.Description>
+                            </toolkit:SettingsCard>
+                        </toolkit:SettingsExpander.Items>
+                    </toolkit:SettingsExpander>
+                </StackPanel>
+
+                <!-- About: the version and links. Under the settings it reads as one more section; beside them, its
+                     heading lines up with Appearance. (The links' text lines up with the text above it.) -->
+                <StackPanel x:Name="AboutPanel" Grid.Row="2" Spacing="4">
+                    <TextBlock Text="About Sheet Music App" Style="{StaticResource SettingsSectionHeaderStyle}" />
+                    <TextBlock Text="Sheet Music App 1.0.0" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <TextBlock Text="© 2026 Ross Moore. All rights reserved." Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <StackPanel Margin="0,4,0,0">
+                        <HyperlinkButton Content="License Terms" Click="Link_Licence" Margin="-11,0,0,0" />
+                        <HyperlinkButton Content="GitHub Repository" Click="Link_GitHub" Margin="-11,0,0,0" />
+                        <HyperlinkButton Content="Send feedback" Click="Link_Feedback" Margin="-11,0,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
 </Page>

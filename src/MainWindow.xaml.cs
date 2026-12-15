@@ -62,7 +62,22 @@ namespace Sheet_Music_App
             nvSample.BackRequested += NvSample_BackRequested;
             ContentFrame.Navigated += ContentFrame_Navigated;
             // initial page selection will be handled after nav items are populated
+
+            nvSample.DisplayModeChanged += (_, _) => UpdateContentForDisplayMode();
+            nvSample.Loaded += (_, _) => UpdateContentForDisplayMode();
         }
+
+        // How far the pages move down when the window is narrowest: the bottom of the back and menu buttons.
+        private const double MinimalModeContentTop = 44;
+
+        /// <summary>
+        /// When the window is narrowest (Minimal: no side pane), the back and menu buttons sit over the top-left of the
+        /// page, so the page moves down below them, keeping its own top margin from there (its title isn't covered).
+        /// </summary>
+        private void UpdateContentForDisplayMode() =>
+            ContentFrame.Margin = nvSample.DisplayMode == NavigationViewDisplayMode.Minimal
+                ? new Thickness(0, MinimalModeContentTop, 0, 0)
+                : new Thickness(0);
 
         // Show fullscreen project view overlay
         public void ShowProjectFullscreen(string projectId)

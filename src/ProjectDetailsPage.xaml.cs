@@ -324,21 +324,27 @@ namespace Sheet_Music_App
             if (IsNewProject) UpdateAddProjectButton();
         }
 
-        private void PieceViewButton_Click(object sender, RoutedEventArgs e)
+        private void PieceViewSwitcher_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            ShowPieceView(details: sender == DetailsViewButton);
-            AppSettings.Current.PieceView = sender == DetailsViewButton ? DetailsPieceView : CardsPieceView;
-            AppSettings.Current.Save();
+            if (PieceViewSwitcher.SelectedItem == null) return;
+            bool details = PieceViewSwitcher.SelectedItem == DetailsViewItem;
+            ShowPieceView(details);
+            // (ShowPieceView selecting the remembered view also lands here: nothing new to save then.)
+            string pieceView = details ? DetailsPieceView : CardsPieceView;
+            if (AppSettings.Current.PieceView != pieceView)
+            {
+                AppSettings.Current.PieceView = pieceView;
+                AppSettings.Current.Save();
+            }
         }
 
-        /// <summary>Shows the pieces as cards or as details view's rows, and checks that view's switcher button.</summary>
+        /// <summary>Shows the pieces as cards or as details view's rows, and selects that view in the switcher.</summary>
         private void ShowPieceView(bool details)
         {
             PiecesItemsControl.Visibility = AddPieceCard.Visibility = details ? Visibility.Collapsed : Visibility.Visible;
             DetailsViewPanel.Visibility = details ? Visibility.Visible : Visibility.Collapsed;
-            // (Clicking the checked one would uncheck it; this checks it again.)
-            CardViewButton.IsChecked = !details;
-            DetailsViewButton.IsChecked = details;
+            var item = details ? DetailsViewItem : CardViewItem;
+            if (PieceViewSwitcher.SelectedItem != item) PieceViewSwitcher.SelectedItem = item;
         }
 
         /// <summary>
