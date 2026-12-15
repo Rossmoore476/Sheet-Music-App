@@ -92,6 +92,17 @@ namespace Sheet_Music_App
             FullscreenFrame.Navigate(typeof(ProjectFullscreenPage), projectId);
         }
 
+        /// <summary>
+        /// Opens another project in place of the open one (its File > Open), with that project's page under it, as if it
+        /// had been opened from there.
+        /// </summary>
+        public void SwitchProjectFullscreen(string projectId)
+        {
+            if (string.IsNullOrEmpty(projectId) || FullscreenOverlay.Visibility != Visibility.Visible) return;
+            NavigateToItem(projectId);
+            ShowProjectFullscreen(projectId);
+        }
+
         /// <summary>The navigation items' tags: for <see cref="CloseProjectFullscreen"/>'s page to show.</summary>
         public const string HomeTag = "Home";
         public const string NewProjectTag = "NewProject";

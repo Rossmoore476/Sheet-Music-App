@@ -2,9 +2,7 @@ An unorganized list of future plans.
 
 
 
-* Add open with for .smproj
-* Fix thin window UI for settings page
-* Fix navigation button on thinnest window layout.
+* Fix animation for project -> home
 
 
 
@@ -12,5 +10,13 @@ An unorganized list of future plans.
 
 
 
+* Add draw features
+
+
+
 * Standardize error messages
+
+
+
+* Create standard for how popups are handled.
 

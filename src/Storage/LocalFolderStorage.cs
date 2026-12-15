@@ -108,6 +108,7 @@ namespace Sheet_Music_App.Storage
                             Id = proj.Id,
                             Name = proj.Name,
                             LastModified = proj.LastModified,
+                            LastOpened = proj.LastOpened,
                             Provider = proj.Storage?.Provider ?? "Local",
                             Location = dir
                         });

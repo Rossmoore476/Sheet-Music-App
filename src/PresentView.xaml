@@ -93,5 +93,30 @@
                 <TextBlock Text="Back" VerticalAlignment="Center" />
             </StackPanel>
         </Button>
+
+        <!-- Bottom left: the page showing, and of how many ("Pages 3|2 of 17" with two side by side, as they are
+             on screen). Updated on each turn. -->
+        <Border x:Name="PageNumberChip"
+                Style="{StaticResource PageChipStyle}"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Margin="12">
+            <TextBlock x:Name="PageNumberText" Style="{StaticResource PageChipTextStyle}" />
+        </Border>
+
+        <!-- Top middle, once the end is reached: there's nothing more to turn to. Fades in and out; screen readers
+             hear it from a notification as it appears, so it's kept out of their view. -->
+        <Border x:Name="LastPageNote"
+                Style="{StaticResource PageChipStyle}"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,8,0,0"
+                Opacity="0"
+                AutomationProperties.AccessibilityView="Raw">
+            <Border.OpacityTransition>
+                <ScalarTransition />
+            </Border.OpacityTransition>
+            <TextBlock x:Name="LastPageNoteText" Style="{StaticResource PageChipTextStyle}" />
+        </Border>
     </Grid>
 </UserControl>

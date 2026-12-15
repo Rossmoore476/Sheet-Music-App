@@ -10,7 +10,23 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
-            <!-- Other app resources here -->
+            <!-- A small rounded label over the music (the page number, and present mode's last-page note), as on the
+                 corner of the Project page's preview cards: a solid chip in the theme's colours, so it reads over a white
+                 page. The text's box is trimmed to its capitals (Tight), so the padding centres the letters themselves;
+                 they round up to 10px with the extra pixel above, hence 1px less padding on top. -->
+            <Style x:Key="PageChipStyle" TargetType="Border">
+                <Setter Property="Padding" Value="10,7,10,8" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="IsHitTestVisible" Value="False" />
+            </Style>
+            <Style x:Key="PageChipTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="TextLineBounds" Value="Tight" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

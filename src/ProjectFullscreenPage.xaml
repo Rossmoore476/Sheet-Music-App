@@ -191,15 +191,20 @@
                 <Setter Property="VerticalAlignment" Value="Top" />
             </Style>
 
-            <!-- Large ribbon command: icon above a caption, no chrome until hovered -->
+            <!-- Large ribbon commands, as Word's: all one width, the group's full height, with the icon at the top and the
+                 caption under it, on two lines if it needs them (RibbonLargeCaptionStyle), so the icons line up. -->
+            <x:Double x:Key="RibbonLargeButtonWidth">56</x:Double>
+            <Thickness x:Key="RibbonLargeButtonPadding">4,4,4,2</Thickness>
+
+            <!-- Large ribbon command: no chrome until hovered -->
             <Style x:Key="RibbonLargeButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
                 <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
                 <Setter Property="BorderBrush" Value="Transparent" />
-                <Setter Property="MinWidth" Value="56" />
-                <Setter Property="Padding" Value="6,4" />
+                <Setter Property="Width" Value="{StaticResource RibbonLargeButtonWidth}" />
+                <Setter Property="Padding" Value="{StaticResource RibbonLargeButtonPadding}" />
                 <Setter Property="VerticalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
-                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Top" />
             </Style>
 
             <!-- Large ribbon choice (one of a set, as Word's views): like a large command until chosen, when it stays
@@ -211,11 +216,11 @@
                 <Setter Property="BorderBrush" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
-                <Setter Property="MinWidth" Value="56" />
-                <Setter Property="Padding" Value="6,4" />
+                <Setter Property="Width" Value="{StaticResource RibbonLargeButtonWidth}" />
+                <Setter Property="Padding" Value="{StaticResource RibbonLargeButtonPadding}" />
                 <Setter Property="VerticalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
-                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Top" />
                 <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
                 <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
                 <Setter Property="FontWeight" Value="Normal" />
@@ -292,11 +297,16 @@
                 </Setter>
             </Style>
 
-            <!-- A large ribbon command's caption, under its icon -->
+            <!-- A large ribbon command's caption, under its icon: wrapped onto a second line where it's wider than the
+                 button (lines a little closer than usual, so two fit the ribbon's height). -->
             <Style x:Key="RibbonLargeCaptionStyle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="12" />
+                <Setter Property="LineHeight" Value="15" />
+                <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
                 <Setter Property="HorizontalAlignment" Value="Center" />
                 <Setter Property="TextAlignment" Value="Center" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="MaxLines" Value="2" />
             </Style>
 
             <!-- TextBox without the built-in clear ("x") button, which would cover most of the narrow
@@ -548,6 +558,16 @@
                 </Grid>
             </ControlTemplate>
 
+            <!-- A heading in a menu ("Recently opened", over File > Open's projects, as in Word): just its text, lined up
+                 with the items' icons, and not a command (the item is disabled, so it can't be clicked or focused). -->
+            <ControlTemplate x:Key="MenuFlyoutHeadingTemplate" TargetType="MenuFlyoutItem">
+                <TextBlock Text="{TemplateBinding Text}"
+                           Margin="15,8,15,4"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+            </ControlTemplate>
+
             <!-- Square, icon-only small ribbon command -->
             <Style x:Key="RibbonIconButtonStyle" TargetType="Button" BasedOn="{StaticResource RibbonSmallButtonStyle}">
                 <Setter Property="Width" Value="32" />
@@ -584,7 +604,7 @@
                     <!-- File button with dropdown. Its name lines up with the tabs' names (6 down in both). -->
                     <Button x:Name="FileButton" Content="File" Style="{StaticResource RibbonFileButtonStyle}">
                         <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="FileMenu_Opening">
                                 <MenuFlyoutItem Text="Go to home" Click="GoHomeMenuItem_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE80F;" />
@@ -608,8 +628,32 @@
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                 </MenuFlyoutSubItem>
+                                <!-- The projects opened most recently (not this one), newest first, to open in place of this
+                                     one. Filled in as the menu opens (RefreshRecentProjectsAsync). -->
+                                <MenuFlyoutSubItem x:Name="OpenMenuItem" Text="Open">
+                                    <MenuFlyoutSubItem.Icon>
+                                        <FontIcon Glyph="&#xE8E5;" />
+                                    </MenuFlyoutSubItem.Icon>
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSeparator />
+                                <!-- As in the project page's "..." menu: each asks where to save, with File Explorer. -->
+                                <MenuFlyoutSubItem Text="Export">
+                                    <MenuFlyoutSubItem.Icon>
+                                        <FontIcon Glyph="&#xEDE1;" />
+                                    </MenuFlyoutSubItem.Icon>
+                                    <MenuFlyoutItem x:Name="ExportProjectMenuItem" Text="Export project" Click="ExportProjectMenuItem_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xEDE1;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ExportPdfMenuItem" Text="Export PDF" Click="ExportPdfMenuItem_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xEA90;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyoutSubItem>
                                 <!-- The pages Export PDF would save, in Windows' print dialog. -->
-                                <MenuFlyoutItem Text="Print" Click="PrintMenuItem_Click" KeyboardAcceleratorTextOverride="Ctrl+P">
+                                <MenuFlyoutItem x:Name="PrintMenuItem" Text="Print" Click="PrintMenuItem_Click" KeyboardAcceleratorTextOverride="Ctrl+P">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE749;" />
                                     </MenuFlyoutItem.Icon>
@@ -701,8 +745,8 @@
                                 <!-- View tab -->
                                 <StackPanel x:Name="ViewRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Collapsed">
                                     <!-- Document views group: one page or two at a time (one is always chosen), and
-                                         Fullscreen, as Present does. Side to side, the document is one row either way:
-                                         the choice is then only for Fullscreen. -->
+                                         Present (as the button by the tabs). Side to side, the document is one row either
+                                         way: the choice is then only for presenting. -->
                                     <Grid Style="{StaticResource RibbonGroupStyle}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="*" />
@@ -716,7 +760,7 @@
                                                           ToolTipService.ToolTip="Show one page at a time"
                                                           AutomationProperties.Name="Single page"
                                                           Click="SinglePageButton_Click">
-                                                <StackPanel Spacing="4">
+                                                <StackPanel Spacing="2">
                                                     <FontIcon Glyph="&#xE7C3;" FontSize="24" HorizontalAlignment="Center" />
                                                     <TextBlock Text="Single page" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
@@ -727,20 +771,21 @@
                                                           ToolTipService.ToolTip="Show two pages side by side (one, when zoomed in too far for two)"
                                                           AutomationProperties.Name="Two pages"
                                                           Click="TwoPagesButton_Click">
-                                                <StackPanel Spacing="4">
+                                                <StackPanel Spacing="2">
                                                     <FontIcon Glyph="&#xE89A;" FontSize="24" HorizontalAlignment="Center" />
                                                     <TextBlock Text="Two pages" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
                                             </ToggleButton>
 
-                                            <Button x:Name="FullscreenButton"
+                                            <Button x:Name="RibbonPresentButton"
                                                     Style="{StaticResource RibbonLargeButtonStyle}"
-                                                    ToolTipService.ToolTip="Show the music full screen, as Present does"
-                                                    AutomationProperties.Name="Fullscreen"
+                                                    ToolTipService.ToolTip="Show the music full screen, to play from"
+                                                    AutomationProperties.Name="Present"
                                                     Click="PresentButton_Click">
-                                                <StackPanel Spacing="4">
-                                                    <FontIcon Glyph="&#xE740;" FontSize="24" HorizontalAlignment="Center" />
-                                                    <TextBlock Text="Fullscreen" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                <StackPanel Spacing="2">
+                                                    <!-- A screen with a play sign, as for a slideshow -->
+                                                    <FontIcon Glyph="&#xE786;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="Present" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
                                             </Button>
                                         </StackPanel>
@@ -914,7 +959,7 @@
                                                           ToolTipService.ToolTip="Scroll up and down through the pages"
                                                           AutomationProperties.Name="Vertical"
                                                           Click="VerticalMovementButton_Click">
-                                                <StackPanel Spacing="4">
+                                                <StackPanel Spacing="2">
                                                     <!-- A page with an up-and-down arrow on it -->
                                                     <PathIcon HorizontalAlignment="Center" Width="24" Height="24"
                                                               Data="F0 M5,1.5 H19 V22.5 H5 Z M6.5,3 V21 H17.5 V3 Z M12,5 L15.75,9 H13 V15 H15.75 L12,19 L8.25,15 H11 V9 H8.25 Z" />
@@ -927,7 +972,7 @@
                                                           ToolTipService.ToolTip="Scroll left and right through the pages, laid out in a row"
                                                           AutomationProperties.Name="Side to side"
                                                           Click="SideToSideMovementButton_Click">
-                                                <StackPanel Spacing="4">
+                                                <StackPanel Spacing="2">
                                                     <!-- Two pages with a left-and-right arrow under them -->
                                                     <PathIcon HorizontalAlignment="Center" Width="24" Height="24"
                                                               Data="F0 M1.5,2 H11 V15 H1.5 Z M3,3.5 V13.5 H9.5 V3.5 Z M13,2 H22.5 V15 H13 Z M14.5,3.5 V13.5 H21 V3.5 Z M1.5,19.5 L5.5,16 V18.75 H18.5 V16 L22.5,19.5 L18.5,23 V20.25 H5.5 V23 Z" />
@@ -994,6 +1039,18 @@
                                           HorizontalAlignment="Center"
                                           VerticalAlignment="Top" />
             </ScrollViewer>
+
+            <!-- Which page is being read, and of how many: bottom left, over the music. "Pages 3|4 of 17" while two
+                 are side by side. Updated as the view moves (UpdatePageNumber). -->
+            <Border x:Name="PageNumberChip"
+                    Grid.Row="2"
+                    Style="{StaticResource PageChipStyle}"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Bottom"
+                    Margin="12"
+                    Visibility="Collapsed">
+                <TextBlock x:Name="PageNumberText" Style="{StaticResource PageChipTextStyle}" />
+            </Border>
 
             <ProgressRing x:Name="LoadingRing"
                           Grid.Row="2"

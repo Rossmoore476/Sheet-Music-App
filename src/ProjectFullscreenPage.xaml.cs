@@ -437,14 +437,107 @@ namespace Sheet_Music_App
 
         #region File menu
 
+        private const int RecentProjectCount = 8;
+        // The projects File > Open lists now (their ids and names), so it's only rebuilt when they change.
+        private string? _recentProjectsShown;
+
+        private void FileMenu_Opening(object sender, object e)
+        {
+            // One of each at a time.
+            ExportProjectMenuItem.IsEnabled = !ProjectExporting.IsExportingProject;
+            ExportPdfMenuItem.IsEnabled = !ProjectExporting.IsExportingPdf;
+            PrintMenuItem.IsEnabled = !ProjectPrinting.IsBusy;
+            _ = RefreshRecentProjectsAsync();
+        }
+
+        /// <summary>
+        /// File > Open: the projects opened most recently, newest first, as Word lists its recent documents; not this one,
+        /// which is open already. Read from the projects as they are on disk.
+        /// </summary>
+        private async Task RefreshRecentProjectsAsync()
+        {
+            if (_storage == null) return;
+            var storage = _storage;
+            var current = _projectId;
+            List<ProjectSummary> recent;
+            try
+            {
+                // (Reads every project.json: off the UI thread.)
+                recent = (await Task.Run(() => storage.ListProjectsAsync()))
+                    .Where(p => p.LastOpened != null && p.Id != current)
+                    .OrderByDescending(p => p.LastOpened)
+                    .Take(RecentProjectCount)
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Couldn't list the recent projects: {ex}");
+                return;
+            }
+            var shown = string.Join("\n", recent.Select(p => $"{p.Id} {p.Name}"));
+            if (_closed || shown == _recentProjectsShown) return;
+            _recentProjectsShown = shown;
+
+            var items = OpenMenuItem.Items;
+            items.Clear();
+            items.Add(new MenuFlyoutItem
+            {
+                Text = "Recently opened",
+                IsEnabled = false,
+                Template = (ControlTemplate)Resources["MenuFlyoutHeadingTemplate"],
+            });
+            if (recent.Count == 0)
+            {
+                items.Add(new MenuFlyoutItem { Text = "No other projects opened yet", IsEnabled = false });
+            }
+            foreach (var project in recent)
+            {
+                // (The navigation pane's icon for a project.)
+                var item = new MenuFlyoutItem { Text = project.Name, Icon = new SymbolIcon(Symbol.Library) };
+                var id = project.Id.ToString();
+                item.Click += (_, _) => MainWindow.Current?.SwitchProjectFullscreen(id);
+                items.Add(item);
+            }
+        }
+
+        private async void ExportProjectMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (ProjectExporting.IsExportingProject) return;
+            if (await LoadProjectForCommandAsync("Couldn't export the project") is Project project)
+            {
+                await ProjectExporting.ExportProjectAsync(this, _storage!, project);
+            }
+        }
+
+        private async void ExportPdfMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (ProjectExporting.IsExportingPdf) return;
+            if (await LoadProjectForCommandAsync("Couldn't export the PDF") is Project project)
+            {
+                await ProjectExporting.ExportPdfAsync(this, _storage!, project);
+            }
+        }
+
         private async void PrintMenuItem_Click(object sender, RoutedEventArgs e) => await PrintAsync();
 
-        /// <summary>File > Print: the project as it is on disk now (pieces may have been added since it opened).</summary>
+        /// <summary>File > Print (and Ctrl+P).</summary>
         private async Task PrintAsync()
         {
             // (Not from the present view, which has the window to itself.)
-            if (_projectId is not Guid id || _storage == null || ProjectPrinting.IsBusy
-                || PresentViewControl.Visibility == Visibility.Visible) return;
+            if (ProjectPrinting.IsBusy || PresentViewControl.Visibility == Visibility.Visible) return;
+            if (await LoadProjectForCommandAsync("Couldn't print the project") is Project project)
+            {
+                await ProjectPrinting.PrintAsync(this, _storage!, project);
+            }
+        }
+
+        /// <summary>
+        /// For File > Export and Print: the project as it is on disk now (pieces may have been added since it opened), or
+        /// null, having said why, if it can't be read.
+        /// </summary>
+        private async Task<Project?> LoadProjectForCommandAsync(string failureTitle)
+        {
+            if (_projectId is not Guid id || _storage == null) return null;
             Project? project;
             try
             {
@@ -452,15 +545,11 @@ namespace Sheet_Music_App
             }
             catch (Exception ex)
             {
-                await Dialogs.ShowMessageAsync(this, "Couldn't print the project", ex.Message);
-                return;
+                await Dialogs.ShowMessageAsync(this, failureTitle, ex.Message);
+                return null;
             }
-            if (project == null)
-            {
-                await Dialogs.ShowMessageAsync(this, "Couldn't print the project", "The project couldn't be found.");
-                return;
-            }
-            await ProjectPrinting.PrintAsync(this, _storage, project);
+            if (project == null) await Dialogs.ShowMessageAsync(this, failureTitle, "The project couldn't be found.");
+            return project;
         }
 
         /// <summary>Go to home: closes the project, onto Home.</summary>
@@ -578,6 +667,7 @@ namespace Sheet_Music_App
             UpdateLayout();
             if (page >= 0) ApplyFit(DefaultFitMode, startPage: page);
             else _fitMode = DefaultFitMode;
+            UpdatePageNumber();
         }
 
         // Two pages to a row down the document, as far as the pages go (two at least).
@@ -596,6 +686,29 @@ namespace Sheet_Music_App
             if (columns == PdfPagesPanel.Columns) return;
             PdfPagesPanel.Columns = columns;
             UpdateLayout();
+            UpdatePageNumber();
+        }
+
+        /// <summary>
+        /// Says which page is being read, and of how many: "Page 3 of 17", or while two are side by side, both ("Pages
+        /// 3|4 of 17"). Side to side it's the one page being read, as down the document.
+        /// </summary>
+        private void UpdatePageNumber()
+        {
+            var index = GetCurrentPageIndex();
+            if (index < 0)
+            {
+                PageNumberChip.Visibility = Visibility.Collapsed;
+                return;
+            }
+            var count = _documentPages.Count;
+            var twoAcross = !IsSideToSide && PdfPagesPanel.Columns == 2;
+            // (The row's first page; the last page may be on its own.)
+            if (twoAcross) index -= index % 2;
+            PageNumberText.Text = twoAcross && index + 1 < count
+                ? $"Pages {index + 1}|{index + 2} of {count}"
+                : $"Page {index + 1} of {count}";
+            PageNumberChip.Visibility = Visibility.Visible;
         }
 
         /// <summary>
@@ -944,6 +1057,7 @@ namespace Sheet_Music_App
 
             // Wheeled there (or stopped on the way).
             if (!e.IsIntermediate) _wheelTarget = null;
+            UpdatePageNumber();
 
             // Two pages: zoomed in too far for two across, or back out far enough, by the user (a fit does this itself).
             if (!e.IsIntermediate && UpdateColumns()) return;
@@ -1135,6 +1249,8 @@ namespace Sheet_Music_App
                 {
                     FullscreenTitle.Text = proj.Name;
                     await RecordOpenedAsync(proj);
+                    // Ready for the first time File > Open is looked at.
+                    _ = RefreshRecentProjectsAsync();
                 }
                 else
                 {
@@ -1177,6 +1293,7 @@ namespace Sheet_Music_App
             _renderer?.Stop();
             _renderer = null;
             PdfPagesPanel.Children.Clear();
+            PageNumberChip.Visibility = Visibility.Collapsed;
             _widestPageWidth = 0;
             _tallestPageHeight = 0;
             _fitMode = DefaultFitMode;
@@ -1206,6 +1323,7 @@ namespace Sheet_Music_App
             _renderer.PageShown += Renderer_PageShown;
             ApplyFit(_fitMode, startPage: 0);
             FocusRenderer(ScrollOffset);
+            UpdatePageNumber();
             _renderer.Start();
         }
 

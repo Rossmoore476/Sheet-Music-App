@@ -67,6 +67,8 @@ namespace Sheet_Music_App.Models
         public Guid Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public DateTime LastModified { get; set; }
+        /// <summary>When it was last opened (in the project view), or null if it never has been.</summary>
+        public DateTime? LastOpened { get; set; }
         public string Provider { get; set; } = string.Empty;
         public string Location { get; set; } = string.Empty;
     }

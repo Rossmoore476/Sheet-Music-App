@@ -1,5 +1,6 @@
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -70,6 +71,10 @@ namespace Sheet_Music_App
         // Two pages side by side (if there are two).
         private bool _twoPages;
 
+        // Shown at the top once the end is reached.
+        internal const string LastPageMessage = "This is the last page. Press ESC to leave fullscreen";
+        private bool _atEnd;
+
         // Where we are. One page: in half-page steps, 2n shows all of page n, and 2n + 1 is the half
         // turn from page n to page n + 1 (top half of page n + 1 above the bottom half of page n).
         // Two pages: the first of the two shown, n (with n + 1).
@@ -78,6 +83,7 @@ namespace Sheet_Music_App
         public PresentView()
         {
             InitializeComponent();
+            LastPageNoteText.Text = LastPageMessage;
             SetUpBackButtonBrushes();
             UpdateChromeColors();
             ActualThemeChanged += (_, _) => UpdateChromeColors();
@@ -139,6 +145,8 @@ namespace Sheet_Music_App
             UpperPageImage.Source = null;
             LeftPageImage.Source = null;
             RightPageImage.Source = null;
+            _atEnd = false;
+            LastPageNote.Opacity = 0;
         }
 
         /// <summary>A page's picture is in: shows it, if it's one being shown.</summary>
@@ -167,6 +175,7 @@ namespace Sheet_Music_App
 
         private void UpdatePages()
         {
+            UpdatePageNumber();
             TwoPagesPanel.Visibility = _twoPages ? Visibility.Visible : Visibility.Collapsed;
             LowerPageImage.Visibility = _twoPages ? Visibility.Collapsed : Visibility.Visible;
             if (_twoPages)
@@ -195,6 +204,46 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
+        /// Says which page is showing, and of how many: "Page 3 of 17" (the page being read, during a half turn too), or
+        /// with two side by side "Pages 3|2 of 17", as they are on screen. At the end, says so at the top.
+        /// </summary>
+        private void UpdatePageNumber()
+        {
+            if (_pageCount == 0)
+            {
+                PageNumberText.Text = "";
+                return;
+            }
+            if (_twoPages)
+            {
+                var (left, right) = TwoPagesShown();
+                PageNumberText.Text = $"Pages {left + 1}|{right + 1} of {_pageCount}";
+            }
+            else
+            {
+                PageNumberText.Text = $"Page {CurrentPage + 1} of {_pageCount}";
+            }
+
+            var atEnd = _position >= LastPosition;
+            LastPageNote.Opacity = atEnd ? 1 : 0;
+            if (atEnd && !_atEnd)
+            {
+                var peer = FrameworkElementAutomationPeer.FromElement(this) ?? FrameworkElementAutomationPeer.CreatePeerForElement(this);
+                peer?.RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent,
+                    LastPageMessage, "LastPage");
+            }
+            _atEnd = atEnd;
+        }
+
+        /// <summary>The two pages showing, left and right: each on its own side, the first, third, ... page on the left.</summary>
+        private (int Left, int Right) TwoPagesShown()
+        {
+            var first = _position;
+            var second = first + 1;
+            return first % 2 == 0 ? (first, second) : (second, first);
+        }
+
+        /// <summary>
         /// Two pages: the one being read and the next, each on its own side (the first, third, ... page on the left), so
         /// a turn swaps out only the page that's been read.
         /// </summary>
@@ -205,9 +254,7 @@ namespace Sheet_Music_App
             LowerPageImage.Source = null;
             UpperPageImage.Source = null;
 
-            var first = _position;
-            var second = first + 1;
-            var (left, right) = first % 2 == 0 ? (first, second) : (second, first);
+            var (left, right) = TwoPagesShown();
             var leftImage = _pageImage(left);
             var rightImage = _pageImage(right);
             LeftPageImage.Source = leftImage;
