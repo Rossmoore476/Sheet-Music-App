@@ -95,10 +95,16 @@ namespace Sheet_Music_App
         {
             // Use the sender.SelectedItem (new selection) rather than IsSelected flags which may reflect previous state
             var selectedItem = sender?.SelectedItem as Microsoft.UI.Xaml.Controls.SelectorBarItem;
+            var underlinedTab = _underlinedTab;
+            _underlinedTab = selectedItem;
 
             // No tab: the floating ribbon is closing (or closed). Its commands stay as they are, so it doesn't
             // slide up empty.
             if (selectedItem == null) return;
+
+            // Straight from one tab to another: the line under the open tab slides across, as in Word. (Not when a
+            // tab is picked with none selected: the ribbon closed in "Show tabs only".)
+            if (underlinedTab != null && !ReferenceEquals(underlinedTab, selectedItem)) SlideTabUnderline(underlinedTab, selectedItem);
 
             // The tab shown until now, if the ribbon is on screen (docked, or open and not closing).
             var shownPanel = IsRibbonShowing ? RibbonPanels.FirstOrDefault(p => p.Visibility == Visibility.Visible) : null;
@@ -330,6 +336,144 @@ namespace Sheet_Music_App
             _ribbonStoryboard?.Stop();
             _ribbonStoryboard = null;
             RibbonSlide.Y = 0;
+        }
+
+        // The tab with the accent line under it (the selected one, if any), so a switch knows where the line comes from.
+        private Microsoft.UI.Xaml.Controls.SelectorBarItem? _underlinedTab;
+        private Storyboard? _tabUnderlineStoryboard;
+        // The slide under way, if any: whose line it moves, where that line set off from and where it's going (in its
+        // own terms), and how long ago. So a switch that cuts it short can carry on from wherever the line has got to.
+        private (FrameworkElement Line, Windows.Foundation.Rect Start, Windows.Foundation.Rect End, System.Diagnostics.Stopwatch Clock)? _tabUnderlineSlide;
+        private static readonly TimeSpan TabUnderlineDuration = TimeSpan.FromMilliseconds(300);
+        // The open tab's line widens while it's hovered (RibbonTabItemStyle: by RibbonTabMarkHoverScale, over this long,
+        // on the decelerate curve). A tab that's clicked is hovered, so its line is widening as it slides in.
+        private static readonly TimeSpan TabUnderlineWidenDuration = TimeSpan.FromMilliseconds(167);
+        // The line's front edge sets off at once (Fluent's fast-out curve) and its back edge a moment later, catching up,
+        // so it stretches toward the new tab, then draws in behind as it arrives: Fluent's selection indicator.
+        private static readonly (double X1, double Y1, double X2, double Y2) UnderlineLeadingEdge = (0.1, 0.9, 0.2, 1);
+        private static readonly (double X1, double Y1, double X2, double Y2) UnderlineTrailingEdge = (0.7, 0, 0.1, 1);
+        // Points along the way: the compositor runs straight between them, close enough together to be smooth (and to
+        // follow the widening, which is quickest at its start).
+        private const int TabUnderlineSteps = 60;
+
+        /// <summary>
+        /// Slides the accent line from under the tab that was open to under the one just opened, as in Word: from the old
+        /// tab's line as it is at rest (as wide as its name) to the new tab's as it will be (wider if it's hovered). The
+        /// new tab's line (already shown) is moved and stretched to start where the old one was, then eased home.
+        /// </summary>
+        private void SlideTabUnderline(Microsoft.UI.Xaml.Controls.SelectorBarItem from, Microsoft.UI.Xaml.Controls.SelectorBarItem to)
+        {
+            // One at a time. One cut short: where its line has got to (worked out, as the compositor's moving it).
+            (FrameworkElement Line, Windows.Foundation.Rect Bounds)? cutShort = null;
+            if (_tabUnderlineStoryboard != null && _tabUnderlineSlide is { } running)
+            {
+                double along = Math.Min(running.Clock.Elapsed / TabUnderlineDuration, 1);
+                var (left, right) = UnderlineAt(running.Start, running.End, along);
+                cutShort = (running.Line, new Windows.Foundation.Rect(left, 0, Math.Max(right - left, 0), running.Line.ActualHeight));
+            }
+            _tabUnderlineStoryboard?.Stop();
+            _tabUnderlineStoryboard = null;
+            _tabUnderlineSlide = null;
+            if (!UiSettings.AnimationsEnabled) return;
+
+            // From the old tab's line at rest, or from where a slide cut short has got to.
+            var fromLine = cutShort?.Line ?? FindNamed(from, "SelectionMarkHost");
+            if (fromLine is not { ActualWidth: > 0 } || FindNamed(to, "SelectionMarkHost") is not { ActualWidth: > 0 } toLine) return;
+            Windows.Foundation.Rect start;
+            try
+            {
+                start = fromLine.TransformToVisual(toLine).TransformBounds(
+                    cutShort?.Bounds ?? new Windows.Foundation.Rect(0, 0, fromLine.ActualWidth, fromLine.ActualHeight));
+            }
+            catch (ArgumentException)
+            {
+                return; // (Not in the same tree any more.)
+            }
+
+            // In the new line's own terms: its left edge at 0 and its right at its width (its holder's, at rest). Where
+            // it comes to rest: as wide as the name, or wider about its middle while the pointer's over the tab.
+            double width = toLine.ActualWidth;
+            double widen = IsPointerOverTab(to) ? (double)Resources["RibbonTabMarkHoverScale"] : 1;
+            var end = new Windows.Foundation.Rect(width / 2 * (1 - widen), 0, width * widen, toLine.ActualHeight);
+
+            // The holder is moved, and stretched from its left edge, so that the line in it (widening about its middle,
+            // if it's hovered) is seen where it should be along the way.
+            if (toLine.RenderTransform is not CompositeTransform slide) toLine.RenderTransform = slide = new CompositeTransform();
+            var move = new DoubleAnimationUsingKeyFrames();
+            var stretch = new DoubleAnimationUsingKeyFrames();
+            for (int i = 0; i <= TabUnderlineSteps; i++)
+            {
+                double t = (double)i / TabUnderlineSteps;
+                var (left, right) = UnderlineAt(start, end, t);
+                double lineWiden = 1 + (widen - 1) * Ease(Decelerate, Math.Min(TabUnderlineDuration * t / TabUnderlineWidenDuration, 1));
+                double scale = Math.Max(right - left, 0) / (width * lineWiden);
+                var time = KeyTime.FromTimeSpan(TabUnderlineDuration * t);
+                move.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = time, Value = left - scale * width / 2 * (1 - lineWiden) });
+                stretch.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = time, Value = scale });
+            }
+            Storyboard.SetTarget(move, slide);
+            Storyboard.SetTargetProperty(move, nameof(CompositeTransform.TranslateX));
+            Storyboard.SetTarget(stretch, slide);
+            Storyboard.SetTargetProperty(stretch, nameof(CompositeTransform.ScaleX));
+            var storyboard = new Storyboard();
+            storyboard.Children.Add(move);
+            storyboard.Children.Add(stretch);
+            // Ends where it rests anyway (no move, no stretch).
+            storyboard.Completed += (_, _) =>
+            {
+                if (_tabUnderlineStoryboard != storyboard) return;
+                storyboard.Stop();
+                _tabUnderlineStoryboard = null;
+                _tabUnderlineSlide = null;
+            };
+            _tabUnderlineStoryboard = storyboard;
+            _tabUnderlineSlide = (toLine, start, end, System.Diagnostics.Stopwatch.StartNew());
+            storyboard.Begin();
+        }
+
+        /// <summary>
+        /// Where a sliding line's edges are seen, part way (0 to 1) from start to end. The edge in front leads; the other
+        /// follows.
+        /// </summary>
+        private static (double Left, double Right) UnderlineAt(Windows.Foundation.Rect start, Windows.Foundation.Rect end, double along)
+        {
+            bool rightward = start.Left + start.Width / 2 < end.Left + end.Width / 2;
+            var leftEdge = rightward ? UnderlineTrailingEdge : UnderlineLeadingEdge;
+            var rightEdge = rightward ? UnderlineLeadingEdge : UnderlineTrailingEdge;
+            return (start.Left + (end.Left - start.Left) * Ease(leftEdge, along),
+                start.Right + (end.Right - start.Right) * Ease(rightEdge, along));
+        }
+
+        /// <summary>The pointer's over a tab (so its line, if it's the open tab, is the wider one): as its look shows.</summary>
+        private static bool IsPointerOverTab(Microsoft.UI.Xaml.Controls.SelectorBarItem tab) =>
+            VisualTreeHelper.GetChildrenCount(tab) > 0 && VisualTreeHelper.GetChild(tab, 0) is FrameworkElement root
+            && VisualStateManager.GetVisualStateGroups(root).FirstOrDefault(g => g.Name == "CombinedStates")?.CurrentState?.Name is { } state
+            && (state.Contains("PointerOver") || state.Contains("Pressed"));
+
+        /// <summary>How far along a curve (a KeySpline's control points) is at time t, both 0 to 1.</summary>
+        private static double Ease((double X1, double Y1, double X2, double Y2) curve, double t)
+        {
+            static double Bezier(double a, double b, double s) => 3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s;
+            // The curve's x always grows with s: halve the way to the s where x is t.
+            double low = 0, high = 1;
+            for (int i = 0; i < 40; i++)
+            {
+                double mid = (low + high) / 2;
+                if (Bezier(curve.X1, curve.X2, mid) < t) low = mid; else high = mid;
+            }
+            return Bezier(curve.Y1, curve.Y2, (low + high) / 2);
+        }
+
+        /// <summary>The element with this name in an element's visual tree (its template's parts, say).</summary>
+        private static FrameworkElement? FindNamed(DependencyObject root, string name)
+        {
+            for (int i = 0, count = VisualTreeHelper.GetChildrenCount(root); i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is FrameworkElement { Name: var childName } element && childName == name) return element;
+                if (FindNamed(child, name) is { } found) return found;
+            }
+            return null;
         }
 
         /// <summary>Eases a tab's commands in from the left as the tab is switched to, fading in as they come.</summary>

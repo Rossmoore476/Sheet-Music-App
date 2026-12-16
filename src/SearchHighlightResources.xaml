@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Home's search found, highlighted in a project's title and in the line under it (SearchHighlight): a soft yellow,
+     as a highlighter pen; in dark theme a darker amber under white text; in high contrast, the system's highlight. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="SearchHighlightBackgroundBrush" Color="#7A6012" />
+            <SolidColorBrush x:Key="SearchHighlightForegroundBrush" Color="#FFFFFF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="SearchHighlightBackgroundBrush" Color="#FFE47A" />
+            <SolidColorBrush x:Key="SearchHighlightForegroundBrush" Color="#1A1A1A" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="SearchHighlightBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="SearchHighlightForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

@@ -1282,6 +1282,8 @@ namespace Sheet_Music_App
             try
             {
                 await _storage.SaveProjectAsync(_project);
+                // The navigation pane's list is sorted and filtered by what may have changed (its pieces, say).
+                MainWindow.Current?.UpdateProjectNavItem(_project);
                 return true;
             }
             catch (Exception ex)

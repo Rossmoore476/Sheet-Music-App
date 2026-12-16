@@ -8,19 +8,26 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Sheet_Music_App.Models;
 using Sheet_Music_App.Storage;
 
 namespace Sheet_Music_App
 {
-    /// <summary>How Home sorts the projects (each ComboBoxItem's Tag in Sort by, and AppSettings.HomeSort).</summary>
+    /// <summary>
+    /// How the projects are sorted, on Home and in the navigation pane (each ComboBoxItem's Tag in Sort by, and
+    /// AppSettings.HomeSort). See <see cref="ProjectListOptions"/>.
+    /// </summary>
     public enum HomeSort
     {
         LengthLargest, LengthSmallest, PiecesMost, PiecesFewest, NameAToZ, NameZToA,
         CreatedNewest, CreatedOldest, OpenedRecent, OpenedOldest,
     }
 
-    /// <summary>Which projects Home shows (each ComboBoxItem's Tag in Filter by, and AppSettings.HomeFilter).</summary>
+    /// <summary>
+    /// Which projects show, on Home and in the navigation pane (each ComboBoxItem's Tag in Filter by, and
+    /// AppSettings.HomeFilter).
+    /// </summary>
     public enum HomeFilter
     {
         All,
@@ -39,8 +46,8 @@ namespace Sheet_Music_App
         // Every project, and those showing: filtered and sorted (ShowProjects).
         private List<HomeProjectRow> _allProjects = new();
         private readonly ObservableCollection<HomeProjectRow> _projects = new();
-        private HomeSort _sort;
-        private HomeFilter _filter;
+        // What's searched for (nothing, when the search box is empty).
+        private ProjectSearch _search = new(string.Empty);
         // The storage the projects were listed from (for the "..." menus' commands).
         private LocalFolderStorage? _storage;
         // Counts the loads, so one that finishes after a later one started doesn't replace its rows.
@@ -63,14 +70,14 @@ namespace Sheet_Music_App
             ProjectsGridView.ItemsSource = _projects;
             ShowHomeView(cards: AppSettings.Current.HomeView == CardsHomeView);
 
-            // The remembered sort and filter; at first, the most recently opened first, and all of them.
-            _sort = Enum.TryParse<HomeSort>(AppSettings.Current.HomeSort, out var sort) ? sort : HomeSort.OpenedRecent;
-            _filter = Enum.TryParse<HomeFilter>(AppSettings.Current.HomeFilter, out var filter) ? filter : HomeFilter.All;
-            SelectTag(SortComboBox, _sort.ToString());
-            SelectTag(FilterComboBox, _filter.ToString());
+            // The remembered sort and filter (the navigation pane's list has them too).
+            SelectTag(SortComboBox, ProjectListOptions.Sort.ToString());
+            SelectTag(FilterComboBox, ProjectListOptions.Filter.ToString());
+            UpdateSortFilterLook();
             UpdateColumns();
 
             Loaded += HomePage_Loaded;
+            Unloaded += (_, _) => ProjectListOptions.Changed -= ProjectListOptions_Changed;
         }
 
         private static void SelectTag(ComboBox comboBox, string tag) =>
@@ -79,27 +86,74 @@ namespace Sheet_Music_App
         private void SortComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             // (Selecting the remembered sort in the constructor lands here too: nothing new then.)
-            if ((SortComboBox.SelectedItem as ComboBoxItem)?.Tag is not string tag || !Enum.TryParse<HomeSort>(tag, out var sort)
-                || sort == _sort) return;
-            _sort = sort;
-            AppSettings.Current.HomeSort = tag;
-            AppSettings.Current.Save();
-            UpdateColumns();
-            ShowProjects();
+            if ((SortComboBox.SelectedItem as ComboBoxItem)?.Tag is string tag && Enum.TryParse<HomeSort>(tag, out var sort))
+            {
+                ProjectListOptions.Choose(sort: sort);
+            }
         }
 
         private void FilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if ((FilterComboBox.SelectedItem as ComboBoxItem)?.Tag is not string tag || !Enum.TryParse<HomeFilter>(tag, out var filter)
-                || filter == _filter) return;
-            _filter = filter;
-            AppSettings.Current.HomeFilter = tag;
-            AppSettings.Current.Save();
+            if ((FilterComboBox.SelectedItem as ComboBoxItem)?.Tag is string tag && Enum.TryParse<HomeFilter>(tag, out var filter))
+            {
+                ProjectListOptions.Choose(filter: filter);
+            }
+        }
+
+        /// <summary>Reset: all the projects again, the most recently opened first.</summary>
+        private void ResetSortFilterButton_Click(object sender, RoutedEventArgs e) => ProjectListOptions.Reset();
+
+        /// <summary>The sort or the filter has changed (here, or Reset): the projects in their new order.</summary>
+        private void ProjectListOptions_Changed(object? sender, EventArgs e)
+        {
+            if (_search.IsEmpty) SelectTag(SortComboBox, ProjectListOptions.Sort.ToString());
+            SelectTag(FilterComboBox, ProjectListOptions.Filter.ToString());
+            UpdateSortFilterLook();
+            UpdateColumns();
             ShowProjects();
         }
 
-        /// <summary>The column the projects are sorted by, if it's one of details view's date or count columns.</summary>
-        private HomeColumn? SortColumn => _sort switch
+        /// <summary>
+        /// A sort or filter that isn't the default shows in the accent colour (not Sort by while searching, when the
+        /// results are in order of relevance), and Reset shows beside them.
+        /// </summary>
+        private void UpdateSortFilterLook()
+        {
+            ComboBoxAccent.Set(FilterComboBox, ProjectListOptions.Filter != ProjectListOptions.DefaultFilter);
+            ComboBoxAccent.Set(SortComboBox, _search.IsEmpty && ProjectListOptions.Sort != ProjectListOptions.DefaultSort);
+            ResetSortFilterButton.Visibility = ProjectListOptions.IsDefault ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>Searches as you type. (With the search box emptied, the projects are in the sort's order again.)</summary>
+        private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+        {
+            var wasSearching = !_search.IsEmpty;
+            _search = new ProjectSearch(sender.Text);
+            if (wasSearching == _search.IsEmpty)
+            {
+                UpdateSortBox();
+                UpdateColumns();
+            }
+            ShowProjects();
+        }
+
+        /// <summary>
+        /// Sort by: while searching, the results are in order of relevance, which it says (its placeholder, with nothing
+        /// chosen), and it can't be changed; otherwise the sort chosen.
+        /// </summary>
+        private void UpdateSortBox()
+        {
+            SortComboBox.IsEnabled = _search.IsEmpty;
+            if (_search.IsEmpty) SelectTag(SortComboBox, ProjectListOptions.Sort.ToString());
+            else SortComboBox.SelectedItem = null;
+            UpdateSortFilterLook();
+        }
+
+        /// <summary>
+        /// The column the projects are sorted by, if it's one of details view's date or count columns (and not while
+        /// searching, when the results are in order of relevance).
+        /// </summary>
+        private HomeColumn? SortColumn => !_search.IsEmpty ? null : ProjectListOptions.Sort switch
         {
             HomeSort.CreatedNewest or HomeSort.CreatedOldest => HomeColumn.Created,
             HomeSort.OpenedRecent or HomeSort.OpenedOldest => HomeColumn.LastOpened,
@@ -166,33 +220,31 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
-        /// Shows the projects the filter lets through, in the sort's order (those that tie by name, A to Z), all at once
-        /// (the list doesn't empty and fill again in front of you).
+        /// Shows the projects the filter lets through, in the sort's order; or while searching, those of them that match,
+        /// the best matches first. Those that tie, by name, A to Z. All at once (the list doesn't empty and fill again in
+        /// front of you).
         /// </summary>
         private void ShowProjects()
         {
-            var byName = StringComparer.CurrentCultureIgnoreCase;
-            var shown = _allProjects.Where(row => _filter switch
+            List<HomeProjectRow> rows;
+            if (!_search.IsEmpty)
             {
-                HomeFilter.NotEmpty => row.PieceCount > 0,
-                HomeFilter.WithDescription => row.HasDescription,
-                _ => true,
-            });
-            // (Never opened counts as the longest ago.)
-            var sorted = _sort switch
+                var matches = _allProjects.Where(ProjectListOptions.Shows)
+                    .Select(row => (Row: row, Match: _search.Match(row)))
+                    .Where(found => found.Match != null)
+                    .ToDictionary(found => found.Row, found => found.Match!);
+                rows = matches.Keys
+                    .OrderByDescending(row => matches[row].Score)
+                    .ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .ToList();
+                // What the search found in each, highlighted (and nothing in the rest).
+                foreach (var row in _allProjects) row.ShowSearchMatch(matches.GetValueOrDefault(row));
+            }
+            else
             {
-                HomeSort.LengthLargest => shown.OrderByDescending(row => row.PageCount),
-                HomeSort.LengthSmallest => shown.OrderBy(row => row.PageCount),
-                HomeSort.PiecesMost => shown.OrderByDescending(row => row.PieceCount),
-                HomeSort.PiecesFewest => shown.OrderBy(row => row.PieceCount),
-                HomeSort.NameAToZ => shown.OrderBy(row => row.Name, byName),
-                HomeSort.NameZToA => shown.OrderByDescending(row => row.Name, byName),
-                HomeSort.CreatedNewest => shown.OrderByDescending(row => row.Created),
-                HomeSort.CreatedOldest => shown.OrderBy(row => row.Created),
-                HomeSort.OpenedOldest => shown.OrderBy(row => row.LastOpened ?? DateTime.MinValue),
-                _ => shown.OrderByDescending(row => row.LastOpened ?? DateTime.MinValue),
-            };
-            var rows = sorted.ThenBy(row => row.Name, byName).ToList();
+                rows = ProjectListOptions.Arrange(_allProjects);
+                foreach (var row in _allProjects) row.ShowSearchMatch(null);
+            }
 
             _projects.Clear();
             foreach (var row in rows) _projects.Add(row);
@@ -223,13 +275,17 @@ namespace Sheet_Music_App
             if (HomeViewSwitcher.SelectedItem != item) HomeViewSwitcher.SelectedItem = item;
         }
 
-        /// <summary>"No projects yet" (or none that the filter lets through), in the view showing, when none show.</summary>
+        /// <summary>
+        /// "No projects yet" (or none that the search or the filter lets through), in the view showing, when none show.
+        /// </summary>
         private void UpdateNoProjectsText()
         {
             var none = _loaded && _projects.Count == 0;
-            NoProjectsText.Text = NoProjectCardsText.Text = _allProjects.Count == 0
-                ? "No projects yet. Make one with New project."
-                : "No projects match this filter.";
+            NoProjectsText.Text = NoProjectCardsText.Text =
+                _allProjects.Count == 0 ? "No projects yet. Make one with New project." :
+                _search.IsEmpty ? "No projects match this filter." :
+                ProjectListOptions.Filter == HomeFilter.All ? "No projects match your search." :
+                "No projects match your search and filter.";
             NoProjectsText.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
             NoProjectCardsText.Visibility = none && ProjectsGridView.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -249,9 +305,11 @@ namespace Sheet_Music_App
             panel.ItemHeight = CardHeight + CardGap;
         }
 
-        // The natural widths of Filter by's and Sort by's labels (measured while they show: ArrangeSortFilter hides them).
+        // The natural widths of Filter by's and Sort by's labels, and of Reset (measured once; on two lines the labels
+        // are widened to the wider one, and Reset may be hidden).
         private double _filterLabelWidth;
         private double _sortLabelWidth;
+        private double _resetWidth;
 
         private void ToolbarGrid_SizeChanged(object sender, SizeChangedEventArgs e)
         {
@@ -259,9 +317,9 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
-        /// Filter by and Sort by, under New project and Import project, for the toolbar's width: side by side if they
-        /// fit; if not, side by side without their labels (the icons and choices say enough); and if even that doesn't
-        /// fit, Sort by under Filter by, with the labels.
+        /// Filter by, Sort by and Reset, under the search box, for the toolbar's width: side by side if they fit (with
+        /// room for Reset even while it's hidden, so they don't move when it comes and goes), and if not, on two lines:
+        /// Sort by and Reset under Filter by, the choices lined up.
         /// </summary>
         private void ArrangeSortFilter(double width)
         {
@@ -272,30 +330,40 @@ namespace Sheet_Music_App
                 element.Measure(any);
                 return element.DesiredSize.Width;
             }
-            if (FilterLabel.Visibility == Visibility.Visible) _filterLabelWidth = Natural(FilterLabel);
-            if (SortLabel.Visibility == Visibility.Visible) _sortLabelWidth = Natural(SortLabel);
+            if (_resetWidth == 0)
+            {
+                _filterLabelWidth = Natural(FilterLabel);
+                _sortLabelWidth = Natural(SortLabel);
+                var visibility = ResetSortFilterButton.Visibility;
+                ResetSortFilterButton.Visibility = Visibility.Visible;
+                _resetWidth = Natural(ResetSortFilterButton);
+                ResetSortFilterButton.Visibility = visibility;
+            }
 
-            // (Each group's parts are 8 apart; the groups, 16.)
+            // (Each group's parts are 8 apart; the groups and Reset, 16.)
             const double PartSpacing = 8, GroupSpacing = 16;
             double Group(StackPanel group, TextBlock label, double labelWidth) =>
                 group.Children.Cast<FrameworkElement>().Where(part => part != label).Sum(Natural) + labelWidth + PartSpacing * 2;
-            var both = Group(FilterGroup, FilterLabel, _filterLabelWidth) + GroupSpacing + Group(SortGroup, SortLabel, _sortLabelWidth);
-            var labels = _filterLabelWidth + PartSpacing + _sortLabelWidth + PartSpacing;
+            var oneLine = Group(FilterGroup, FilterLabel, _filterLabelWidth) + GroupSpacing
+                + Group(SortGroup, SortLabel, _sortLabelWidth) + GroupSpacing + _resetWidth;
+            bool sideBySide = oneLine <= width;
 
-            bool sideBySide = both - labels <= width;
-            bool showLabels = both <= width || !sideBySide;
-
-            var labelVisibility = showLabels ? Visibility.Visible : Visibility.Collapsed;
-            if (FilterLabel.Visibility != labelVisibility) FilterLabel.Visibility = SortLabel.Visibility = labelVisibility;
-            var orientation = sideBySide ? Orientation.Horizontal : Orientation.Vertical;
-            if (SortFilterPanel.Orientation != orientation)
-            {
-                SortFilterPanel.Orientation = orientation;
-                SortFilterPanel.Spacing = sideBySide ? GroupSpacing : PartSpacing;
-            }
+            var labelWidth = sideBySide ? 0 : Math.Max(_filterLabelWidth, _sortLabelWidth);
+            FilterLabel.MinWidth = SortLabel.MinWidth = labelWidth;
+            Grid.SetRow(SortGroup, sideBySide ? 0 : 1);
+            Grid.SetColumn(SortGroup, sideBySide ? 1 : 0);
+            Grid.SetRow(ResetSortFilterButton, sideBySide ? 0 : 1);
+            Grid.SetColumn(ResetSortFilterButton, sideBySide ? 2 : 1);
+            SortFilterPanel.RowSpacing = sideBySide ? 0 : PartSpacing;
         }
 
-        private async void HomePage_Loaded(object sender, RoutedEventArgs e) => await LoadProjectsAsync();
+        private async void HomePage_Loaded(object sender, RoutedEventArgs e)
+        {
+            // (Changed here, or by Reset: the navigation pane follows it too.)
+            ProjectListOptions.Changed -= ProjectListOptions_Changed;
+            ProjectListOptions.Changed += ProjectListOptions_Changed;
+            await LoadProjectsAsync();
+        }
 
         /// <summary>Lists the projects again, as they are on disk now (one may have been opened, or its pieces changed).</summary>
         public Task ReloadAsync() => LoadProjectsAsync();
@@ -308,24 +376,8 @@ namespace Sheet_Music_App
             List<(Project Project, string Folder)> projects;
             try
             {
-                // Reads every project.json: off the UI thread.
-                projects = await Task.Run(async () =>
-                {
-                    var loaded = new List<(Project, string)>();
-                    foreach (var summary in await storage.ListProjectsAsync())
-                    {
-                        try
-                        {
-                            if (await storage.LoadProjectAsync(summary.Id) is Project project) loaded.Add((project, summary.Location));
-                        }
-                        catch (Exception ex)
-                        {
-                            // (One that can't be read is left out.)
-                            Debug.WriteLine($"Couldn't load project {summary.Id}: {ex}");
-                        }
-                    }
-                    return loaded;
-                });
+                // Reads every project.json: off the UI thread. (One that can't be read is left out.)
+                projects = await Task.Run(() => storage.LoadAllProjectsAsync());
             }
             catch (Exception ex)
             {
@@ -346,7 +398,7 @@ namespace Sheet_Music_App
         /// <summary>Counts a project's pages not counted yet, then (sorted by length) puts it in its place.</summary>
         private async Task CountPagesAsync(HomeProjectRow row, int version)
         {
-            if (await row.CountPagesAsync() && version == _loadVersion && _sort is HomeSort.LengthLargest or HomeSort.LengthSmallest)
+            if (await row.CountPagesAsync() && version == _loadVersion && SortColumn == HomeColumn.Pages)
             {
                 ShowProjects();
             }
@@ -549,7 +601,9 @@ namespace Sheet_Music_App
             Columns = columns;
             Name = string.IsNullOrWhiteSpace(project.Name) ? "Untitled project" : project.Name;
             HasMusicToShow = project.HasMusicToShow();
-            HasDescription = !string.IsNullOrWhiteSpace(project.Description);
+            Description = project.Description ?? string.Empty;
+            HasDescription = !string.IsNullOrWhiteSpace(Description);
+            PieceNames = project.Pieces.Select(p => (p.Title ?? string.Empty, p.Composer ?? string.Empty)).ToList();
             Created = project.Created;
             LastOpened = project.LastOpened;
             PieceCount = project.Pieces.Count;
@@ -576,7 +630,10 @@ namespace Sheet_Music_App
         public string Name { get; }
         /// <summary>Whether opening it would show anything (see <see cref="Project.HasMusicToShow"/>).</summary>
         public bool HasMusicToShow { get; }
+        public string Description { get; }
         public bool HasDescription { get; }
+        /// <summary>Each piece's title and composer (for the search).</summary>
+        public IReadOnlyList<(string Title, string Composer)> PieceNames { get; }
         public DateTime Created { get; }
         public DateTime? LastOpened { get; }
         /// <summary>How many pieces it has (hidden ones too, as its page lists them).</summary>
@@ -611,6 +668,37 @@ namespace Sheet_Music_App
                     LastOpened != null ? "Opened " + Lowercase(LastOpenedText) :
                     "Not opened yet";
                 return $"{count}  |  {date}";
+            }
+        }
+
+        private static readonly IReadOnlyList<TextRange> NoHighlights = Array.Empty<TextRange>();
+        // What Home's search found in it (null when not searching).
+        private SearchMatch? _searchMatch;
+
+        /// <summary>What of its name the search found, to highlight (none when not searching).</summary>
+        public IReadOnlyList<TextRange> TitleHighlights => _searchMatch?.TitleHighlights ?? NoHighlights;
+
+        /// <summary>
+        /// When the search found words its name hasn't: the piece ("title – composer") or passage of its description that
+        /// has them, shown under its name. The line's text, what to highlight in it, its icon (a note for a piece, lines
+        /// of text for the description), and whether it shows.
+        /// </summary>
+        public string MatchLineText => _searchMatch?.Line?.Text ?? string.Empty;
+        public IReadOnlyList<TextRange> MatchLineHighlights => _searchMatch?.Line?.Highlights ?? NoHighlights;
+        public string MatchLineGlyph => _searchMatch?.Line?.Kind == SearchMatchKind.Description ? "\uE8E4" : "\uEC4F";
+        public Visibility MatchLineVisibility => _searchMatch?.Line != null ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>Shows what the search found in it (or, with null, nothing).</summary>
+        internal void ShowSearchMatch(SearchMatch? match)
+        {
+            if (_searchMatch == null && match == null) return;
+            _searchMatch = match;
+            foreach (var name in new[]
+            {
+                nameof(TitleHighlights), nameof(MatchLineText), nameof(MatchLineHighlights), nameof(MatchLineGlyph), nameof(MatchLineVisibility),
+            })
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
             }
         }
 

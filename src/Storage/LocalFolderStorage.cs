@@ -86,13 +86,25 @@ namespace Sheet_Music_App.Storage
 
         public async Task<IEnumerable<ProjectSummary>> ListProjectsAsync(CancellationToken ct = default)
         {
+            return (await LoadAllProjectsAsync(ct).ConfigureAwait(false)).Select(p => new ProjectSummary
+            {
+                Id = p.Project.Id,
+                Name = p.Project.Name,
+                LastModified = p.Project.LastModified,
+                LastOpened = p.Project.LastOpened,
+                Provider = p.Project.Storage?.Provider ?? "Local",
+                Location = p.Folder
+            });
+        }
+
+        /// <summary>Every project, each with its folder. (One whose project.json can't be read is left out.)</summary>
+        public async Task<List<(Project Project, string Folder)>> LoadAllProjectsAsync(CancellationToken ct = default)
+        {
+            var result = new List<(Project, string)>();
             var projectsRoot = Path.Combine(_rootPath, ProjectsFolderName);
-            if (!Directory.Exists(projectsRoot)) return Enumerable.Empty<ProjectSummary>();
+            if (!Directory.Exists(projectsRoot)) return result;
 
-            var dirs = Directory.GetDirectories(projectsRoot);
-            var result = new List<ProjectSummary>();
-
-            foreach (var dir in dirs)
+            foreach (var dir in Directory.GetDirectories(projectsRoot))
             {
                 var projectFile = Path.Combine(dir, ProjectFileName);
                 if (!File.Exists(projectFile)) continue;
@@ -101,18 +113,7 @@ namespace Sheet_Music_App.Storage
                 {
                     using var fs = File.OpenRead(projectFile);
                     var proj = await JsonSerializer.DeserializeAsync<Project>(fs, cancellationToken: ct).ConfigureAwait(false);
-                    if (proj != null)
-                    {
-                        result.Add(new ProjectSummary
-                        {
-                            Id = proj.Id,
-                            Name = proj.Name,
-                            LastModified = proj.LastModified,
-                            LastOpened = proj.LastOpened,
-                            Provider = proj.Storage?.Provider ?? "Local",
-                            Location = dir
-                        });
-                    }
+                    if (proj != null) result.Add((proj, dir));
                 }
                 catch
                 {

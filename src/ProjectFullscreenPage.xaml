@@ -55,9 +55,13 @@
             </Style>
 
             <!-- A ribbon tab, as in Word: just its name, with a short line under it: grey while hovered, the accent colour
-                 (and the name semibold) while it's the open tab, and a little wider while the open tab is hovered. The
-                 whole tab takes clicks, and tabs touch. A copy of the WinUI 1.8 SelectorBarItem template (generic.xaml)
-                 with the same parts and visual states, but these visuals in place of the pill. -->
+                 (and the name semibold) while it's the open tab, and a little wider while the open tab is hovered. On a
+                 switch from one tab to another the accent line slides across from the old tab (see SlideTabUnderline).
+                 The whole tab takes clicks, and tabs touch. A copy of the WinUI 1.8 SelectorBarItem template
+                 (generic.xaml) with the same parts and visual states, but these visuals in place of the pill. -->
+            <!-- How much wider the open tab's line is while it's hovered (RibbonTabItemStyle; and SlideTabUnderline,
+                 which allows for it). -->
+            <x:Double x:Key="RibbonTabMarkHoverScale">1.6</x:Double>
             <Style x:Key="RibbonTabItemStyle" TargetType="SelectorBarItem">
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
@@ -83,12 +87,11 @@
                                                 <DoubleAnimation Storyboard.TargetName="HoverMark" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.083" />
                                             </Storyboard>
                                         </VisualState>
+                                        <!-- (The name stays as it is while pressed: it only turns semibold, once the tab
+                                             is open.) -->
                                         <VisualState x:Name="UnselectedPressed">
                                             <Storyboard>
                                                 <DoubleAnimation Storyboard.TargetName="HoverMark" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
-                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_TextVisual" Storyboard.TargetProperty="Foreground">
-                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                </ObjectAnimationUsingKeyFrames>
                                             </Storyboard>
                                         </VisualState>
                                         <VisualState x:Name="SelectedNormal">
@@ -108,7 +111,7 @@
                                                 <DoubleAnimation Storyboard.TargetName="PART_SelectionVisual" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
                                                 <!-- 60% wider: about 10 past a short name at each side, as in Word. -->
                                                 <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SelectionMarkScale" Storyboard.TargetProperty="ScaleX">
-                                                    <SplineDoubleKeyFrame KeyTime="0:0:0.167" Value="1.6" KeySpline="0,0,0,1" />
+                                                    <SplineDoubleKeyFrame KeyTime="0:0:0.167" Value="{StaticResource RibbonTabMarkHoverScale}" KeySpline="0,0,0,1" />
                                                 </DoubleAnimationUsingKeyFrames>
                                             </Storyboard>
                                         </VisualState>
@@ -118,7 +121,7 @@
                                                 <DoubleAnimation Storyboard.TargetName="SelectedTextVisual" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
                                                 <DoubleAnimation Storyboard.TargetName="PART_SelectionVisual" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
                                                 <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SelectionMarkScale" Storyboard.TargetProperty="ScaleX">
-                                                    <SplineDoubleKeyFrame KeyTime="0:0:0.167" Value="1.6" KeySpline="0,0,0,1" />
+                                                    <SplineDoubleKeyFrame KeyTime="0:0:0.167" Value="{StaticResource RibbonTabMarkHoverScale}" KeySpline="0,0,0,1" />
                                                 </DoubleAnimationUsingKeyFrames>
                                             </Storyboard>
                                         </VisualState>
@@ -168,13 +171,17 @@
                                     <!-- 3 under the name (7 under its baseline, as in Word) and 5 above the ribbon. -->
                                     <Rectangle x:Name="HoverMark" Grid.Row="1" Height="2" Margin="0,3,0,5" RadiusX="1" RadiusY="1"
                                                Fill="{ThemeResource RibbonTabHoverMarkBrush}" Opacity="0" IsHitTestVisible="False" />
-                                    <Rectangle x:Name="PART_SelectionVisual" Grid.Row="1" Height="2" Margin="0,3,0,5" RadiusX="1" RadiusY="1"
-                                               Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0" IsHitTestVisible="False"
-                                               RenderTransformOrigin="0.5,0.5">
-                                        <Rectangle.RenderTransform>
-                                            <ScaleTransform x:Name="SelectionMarkScale" />
-                                        </Rectangle.RenderTransform>
-                                    </Rectangle>
+                                    <!-- The accent line: in a holder that carries the slide from the tab open before (moved
+                                         and stretched in code), while the line itself widens as it's hovered. -->
+                                    <Grid x:Name="SelectionMarkHost" Grid.Row="1" Margin="0,3,0,5" IsHitTestVisible="False">
+                                        <Rectangle x:Name="PART_SelectionVisual" Height="2" RadiusX="1" RadiusY="1"
+                                                   Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0"
+                                                   RenderTransformOrigin="0.5,0.5">
+                                            <Rectangle.RenderTransform>
+                                                <ScaleTransform x:Name="SelectionMarkScale" />
+                                            </Rectangle.RenderTransform>
+                                        </Rectangle>
+                                    </Grid>
                                 </Grid>
                             </Grid>
                         </ControlTemplate>
@@ -681,9 +688,14 @@
                            TextWrapping="NoWrap"
                            Text="Project" />
 
-                <!-- Right area: Present button, its top level with File's -->
+                <!-- Right area: Present button, its top level with File's, with the View tab's Present icon -->
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Grid.Column="2">
-                    <Button x:Name="PresentButton" Content="Present" Click="PresentButton_Click" />
+                    <Button x:Name="PresentButton" Click="PresentButton_Click" AutomationProperties.Name="Present">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE786;" FontSize="16" />
+                            <TextBlock Text="Present" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
 

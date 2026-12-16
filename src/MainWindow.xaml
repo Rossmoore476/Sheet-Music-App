@@ -15,8 +15,78 @@
 
     <!-- Resources must be placed on a FrameworkElement in WinUI3; put selector in the Grid.Resources -->
 
-    <Grid>
+    <Grid x:Name="RootGrid">
         <Grid.Resources>
+            <!-- The navigation pane's Projects header, with the Filter by and Sort by buttons at the pane's right edge
+                 (its own template shows only text, and only as wide as the text). As the standard one: hidden while the
+                 pane is closed to icons, and a little less indented at the top. Enabled, so its buttons are. -->
+            <Style x:Key="ProjectsHeaderStyle" TargetType="NavigationViewItemHeader">
+                <Setter Property="IsEnabled" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="NavigationViewItemHeader">
+                            <Grid x:Name="NavigationViewItemHeaderRootGrid">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="PaneStates">
+                                        <VisualStateGroup.Transitions>
+                                            <VisualTransition From="HeaderTextCollapsed" To="HeaderTextVisible">
+                                                <Storyboard>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="InnerHeaderGrid" Storyboard.TargetProperty="Height">
+                                                        <DiscreteObjectKeyFrame KeyTime="0:0:0" Value="40" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HeaderContent" Storyboard.TargetProperty="Visibility">
+                                                        <DiscreteObjectKeyFrame KeyTime="0:0:0" Value="Visible" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="HeaderContent" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.0" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:0.1" Value="0.0" />
+                                                        <SplineDoubleKeyFrame KeyTime="0:0:0.2" KeySpline="0.0,0.35 0.15,1.0" Value="1.0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualTransition>
+                                            <VisualTransition From="HeaderTextVisible" To="HeaderTextCollapsed">
+                                                <Storyboard>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="InnerHeaderGrid" Storyboard.TargetProperty="Height">
+                                                        <DiscreteObjectKeyFrame KeyTime="0:0:0" Value="0" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HeaderContent" Storyboard.TargetProperty="Visibility">
+                                                        <DiscreteObjectKeyFrame KeyTime="0:0:0.2" Value="Collapsed" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="HeaderContent" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:0" Value="1.0" />
+                                                        <SplineDoubleKeyFrame KeyTime="0:0:0.1" KeySpline="0.0,0.35 0.15,1.0" Value="0.0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualTransition>
+                                        </VisualStateGroup.Transitions>
+                                        <VisualState x:Name="HeaderTextVisible" />
+                                        <VisualState x:Name="HeaderTextCollapsed">
+                                            <VisualState.Setters>
+                                                <Setter Target="HeaderContent.Visibility" Value="Collapsed" />
+                                                <Setter Target="InnerHeaderGrid.Height" Value="0" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                    <VisualStateGroup x:Name="DisplayModeStates">
+                                        <VisualState x:Name="LeftMode" />
+                                        <VisualState x:Name="TopMode">
+                                            <VisualState.Setters>
+                                                <Setter Target="InnerHeaderGrid.Margin" Value="12,0" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <!-- 4 at the right, so a hovered button's edge lines up with the items' highlight. -->
+                                <Grid x:Name="InnerHeaderGrid" Height="40" Margin="16,0,4,0">
+                                    <ContentPresenter x:Name="HeaderContent" VerticalAlignment="Center" HorizontalContentAlignment="Stretch"
+                                                      Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" />
+                                </Grid>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <local:MenuItemTemplateSelector x:Key="selector">
                 <local:MenuItemTemplateSelector.ItemTemplate>
                     <DataTemplate x:DataType="local:Category">
@@ -46,7 +116,10 @@
 
         <!-- Auto: a full side pane when the window is wide, icons only when it's medium, and a
              hamburger menu when it's narrow. (Settings switches between this and Top.)
-             Collapsed while a project is open. -->
+             Collapsed while a project is open.
+             The items: down the side, Home, the Projects header and a project each, and New Project; along the top,
+             Home, All Projects (the projects in a list that drops down) and New Project, but only Home on Home.
+             Settings last: at the bottom, or at the right. (MainWindow.UpdateNavItemsShown.) -->
         <NavigationView x:Name="nvSample"
                 Grid.Row="1"
                 IsSettingsVisible="True"
@@ -56,8 +129,84 @@
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="HomeNavItem" Content="Home" Tag="Home" Icon="Home" />
 
-                <!-- Header shown above project items. Hidden when there are no projects. -->
-                <NavigationViewItemHeader x:Name="ProjectsHeader" Content="Projects" Visibility="Collapsed" />
+                <!-- Along the top only: the projects, in a list that drops down from it, sorted and filtered as Home's,
+                     rather than an item each. Selected while a project's page shows (a click only drops the list down:
+                     MainWindow.SelectNavItemForPage). The chevron is NavigationView's own, as an item with items under
+                     it has. -->
+                <NavigationViewItem x:Name="AllProjectsNavItem" Tag="AllProjects" SelectsOnInvoked="False" Visibility="Collapsed"
+                                    AutomationProperties.Name="All Projects">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Library" />
+                    </NavigationViewItem.Icon>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="All Projects" />
+                        <FontIcon Glyph="{StaticResource NavigationViewItemExpandedGlyph}" FontSize="{ThemeResource NavigationViewItemExpandedGlyphFontSize}"
+                                  VerticalAlignment="Center" />
+                    </StackPanel>
+                    <FlyoutBase.AttachedFlyout>
+                        <Flyout x:Name="AllProjectsFlyout" Placement="BottomEdgeAlignedLeft" Opening="AllProjectsFlyout_Opening" Opened="AllProjectsFlyout_Opened">
+                            <Flyout.FlyoutPresenterStyle>
+                                <!-- The list scrolls, under the header (which doesn't). -->
+                                <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="MinWidth" Value="320" />
+                                    <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+                                    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+                                    <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+                                    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+                                </Style>
+                            </Flyout.FlyoutPresenterStyle>
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <!-- As the side pane's Projects header: its name, and Reset, Filter by and Sort by at the
+                                     right (their edge in line with the items' highlight; the name with their names). -->
+                                <Grid Height="40" Margin="20,4,4,0" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Projects" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"
+                                               OpticalMarginAlignment="TrimSideBearings" TextTrimming="CharacterEllipsis" />
+                                    <local:ProjectListButtons x:Name="AllProjectsListButtons" Grid.Column="1" />
+                                </Grid>
+                                <ListView x:Name="AllProjectsList" Grid.Row="1" MaxHeight="440" Padding="0,0,0,4"
+                                          SelectionMode="Single" IsItemClickEnabled="True" ItemClick="AllProjectsList_ItemClick"
+                                          AutomationProperties.Name="Projects">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="local:HomeProjectRow">
+                                            <StackPanel Orientation="Horizontal" Spacing="12" Padding="0,10">
+                                                <SymbolIcon Symbol="Library" />
+                                                <TextBlock Text="{x:Bind Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <!-- Every project filtered out. -->
+                                <TextBlock x:Name="AllProjectsEmptyText" Grid.Row="1" Margin="20,8,20,16" Visibility="Collapsed"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                           Text="No projects match the filter." />
+                            </Grid>
+                        </Flyout>
+                    </FlyoutBase.AttachedFlyout>
+                </NavigationViewItem>
+
+                <!-- Header shown above project items, down the side. Hidden when there are no projects. At the right,
+                     Reset, Filter by and Sort by (ProjectListButtons), which the items follow, as Home's list does (not
+                     on Home, which has its own). -->
+                <NavigationViewItemHeader x:Name="ProjectsHeader" Style="{StaticResource ProjectsHeaderStyle}" Visibility="Collapsed">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Projects" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"
+                                   OpticalMarginAlignment="TrimSideBearings" TextTrimming="CharacterEllipsis" />
+                        <local:ProjectListButtons x:Name="ProjectListButtons" Grid.Column="1" />
+                    </Grid>
+                </NavigationViewItemHeader>
 
                 <!-- Categories rendered as top-level navigation items. Menu items will be created from the Categories collection in code-behind. -->
 

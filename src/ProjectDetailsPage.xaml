@@ -429,12 +429,12 @@
                                                     <MenuFlyoutSeparator />
                                                     <MenuFlyoutItem Text="Adjust preview" Tag="Preview" Click="AdjustPreviewMenuItem_Click" CommandParameter="{x:Bind Id}">
                                                         <MenuFlyoutItem.Icon>
-                                                            <FontIcon Glyph="&#xE91B;" />
+                                                            <FontIcon Glyph="&#xE7A8;" />
                                                         </MenuFlyoutItem.Icon>
                                                     </MenuFlyoutItem>
                                                     <MenuFlyoutItem Text="Trim PDF" Tag="Trim" Click="TrimPdfMenuItem_Click" CommandParameter="{x:Bind Id}">
                                                         <MenuFlyoutItem.Icon>
-                                                            <FontIcon Glyph="&#xE7A8;" />
+                                                            <FontIcon Glyph="&#xE78A;" />
                                                         </MenuFlyoutItem.Icon>
                                                     </MenuFlyoutItem>
                                                     <MenuFlyoutSeparator />
@@ -645,7 +645,7 @@
                                                     </MenuFlyoutItem>
                                                     <MenuFlyoutItem Text="Trim PDF" Tag="Trim" Click="TrimPdfMenuItem_Click" CommandParameter="{x:Bind Id}">
                                                         <MenuFlyoutItem.Icon>
-                                                            <FontIcon Glyph="&#xE7A8;" />
+                                                            <FontIcon Glyph="&#xE78A;" />
                                                         </MenuFlyoutItem.Icon>
                                                     </MenuFlyoutItem>
                                                     <MenuFlyoutSeparator />

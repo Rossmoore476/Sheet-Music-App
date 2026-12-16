@@ -14,6 +14,7 @@ using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
+using Sheet_Music_App.Models;
 using Sheet_Music_App.Storage;
 using Microsoft.UI.Text;
 using Microsoft.UI.Input;
@@ -34,6 +35,13 @@ namespace Sheet_Music_App
         public static new MainWindow? Current { get; private set; }
         // currently displayed project id (Tag) when ProjectDetailsPage is shown
         private string? _currentProjectId;
+
+        // The projects in the navigation pane: what the sort and filter go by (as on Home), and each one's item (those
+        // the filter leaves out aren't in the pane, but keep their items).
+        private List<HomeProjectRow> _navProjects = new();
+        private Dictionary<Guid, NavigationViewItem> _navItems = new();
+        // (Home's details view's columns, which the pane has no use for.)
+        private static readonly HomeColumns NavColumns = new();
 
         // Listing the projects and showing the first page, at startup.
         private readonly System.Threading.Tasks.Task _startup;
@@ -65,6 +73,9 @@ namespace Sheet_Music_App
 
             nvSample.DisplayModeChanged += (_, _) => UpdateContentForDisplayMode();
             nvSample.Loaded += (_, _) => UpdateContentForDisplayMode();
+
+            // The projects listed as Home lists them, sorted and filtered alike.
+            ProjectListOptions.Changed += (_, _) => ArrangeProjectNavItems();
         }
 
         // How far the pages move down when the window is narrowest: the bottom of the back and menu buttons.
@@ -138,6 +149,10 @@ namespace Sheet_Music_App
 
             // The selection of the page showing.
             SelectNavItemForPage();
+
+            // The projects in their places again: opening one records when it was opened (which they may be sorted by),
+            // and its File menu can add pieces.
+            _ = PopulateProjectNavItemsAsync(suppressNavigation: true);
         }
 
         /// <summary>
@@ -310,28 +325,33 @@ namespace Sheet_Music_App
 
         public async System.Threading.Tasks.Task PopulateProjectNavItemsAsync(bool suppressNavigation = false)
         {
-            // Projects in the save location chosen in Settings (local folder or OneDrive).
-            _navStorage = AppSettings.Current.CreateProjectStorage();
-            var summaries = (await _navStorage.ListProjectsAsync()).ToList();
+            // Projects in the save location chosen in Settings (local folder or OneDrive), each project.json read off
+            // the UI thread.
+            var storage = AppSettings.Current.CreateProjectStorage();
+            _navStorage = storage;
+            var projects = await System.Threading.Tasks.Task.Run(() => storage.LoadAllProjectsAsync());
 
-            // Remove the project items already listed (between the ProjectsHeader and NewProjectNavItem)
-            // first, so a refresh after the save location changes never leaves the old ones behind,
+            // An item for each, the same one as before for a project already listed (so a refresh doesn't replace it),
+            // and none for those gone: a refresh after the save location changes never leaves the old ones behind,
             // even when the new location has no projects.
-            var headerIndex = nvSample.MenuItems.IndexOf(ProjectsHeader);
-            if (headerIndex >= 0)
+            _navProjects = projects.Select(p => new HomeProjectRow(p.Project, p.Folder, NavColumns)).ToList();
+            var items = new Dictionary<Guid, NavigationViewItem>();
+            foreach (var row in _navProjects)
             {
-                while (nvSample.MenuItems.Count > headerIndex + 1)
-                {
-                    var next = nvSample.MenuItems[headerIndex + 1];
-                    if (next == NewProjectNavItem) break;
-                    nvSample.MenuItems.RemoveAt(headerIndex + 1);
-                }
+                // No tooltip of our own: when the pane is collapsed to icons, NavigationView shows the
+                // project name as the tooltip itself (it only does that for items without one).
+                var item = _navItems.GetValueOrDefault(row.Id)
+                    ?? new NavigationViewItem { Icon = new SymbolIcon(Symbol.Library), Tag = row.Id.ToString() };
+                item.Content = row.Name;
+                items[row.Id] = item;
             }
+            _navItems = items;
+            UpdateNavItemsShown();
+            ArrangeProjectNavItems();
+            _ = CountNavPagesAsync(_navProjects);
 
-            if (summaries.Count == 0)
+            if (_navProjects.Count == 0)
             {
-                HomeNavItem.Visibility = Visibility.Collapsed;
-                ProjectsHeader.Visibility = Visibility.Collapsed;
                 if (!suppressNavigation)
                 {
                     nvSample.SelectedItem = NewProjectNavItem;
@@ -339,25 +359,6 @@ namespace Sheet_Music_App
                     SetWindowTitle("New Project - Sheet Music App");
                 }
                 return;
-            }
-
-            HomeNavItem.Visibility = Visibility.Visible;
-            ProjectsHeader.Visibility = Visibility.Visible;
-
-            int insertIndex = nvSample.MenuItems.IndexOf(NewProjectNavItem);
-            if (insertIndex < 0) insertIndex = nvSample.MenuItems.Count;
-
-            foreach (var s in summaries)
-            {
-                // No tooltip of our own: when the pane is collapsed to icons, NavigationView shows the
-                // project name as the tooltip itself (it only does that for items without one).
-                var navItem = new NavigationViewItem
-                {
-                    Content = s.Name,
-                    Icon = new SymbolIcon(Symbol.Library),
-                    Tag = s.Id.ToString()
-                };
-                nvSample.MenuItems.Insert(insertIndex++, navItem);
             }
 
             // If caller suppressed navigation (refresh only), select the showing page's item again (a project's
@@ -375,6 +376,80 @@ namespace Sheet_Music_App
             }
         }
 
+        // Settings' "Top" navigation: along the top, rather than down the side.
+        private bool IsNavAlongTop => nvSample.PaneDisplayMode == NavigationViewPaneDisplayMode.Top;
+
+        /// <summary>
+        /// Which items show. Down the side: Home, the Projects header (its projects under it) and New Project. Along
+        /// the top: Home, All Projects and New Project, but only Home on Home (which lists the projects itself). With
+        /// no projects, New Project alone. (Settings always, last.)
+        /// </summary>
+        private void UpdateNavItemsShown()
+        {
+            bool any = _navProjects.Count > 0;
+            bool top = IsNavAlongTop;
+            bool onHome = _shownPageType == typeof(HomePage);
+            HomeNavItem.Visibility = Shown(any);
+            ProjectsHeader.Visibility = Shown(any && !top);
+            AllProjectsNavItem.Visibility = Shown(any && top && !onHome);
+            NewProjectNavItem.Visibility = Shown(!(top && onHome));
+            // Home has its own Reset, Filter by and Sort by.
+            ProjectListButtons.Visibility = Shown(!onHome);
+
+            static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// The projects as Home lists them (those the filter lets through, in the sort's order): down the side, an item
+        /// each between the Projects header and New Project; along the top, in All Projects' list (and no items).
+        /// </summary>
+        private void ArrangeProjectNavItems()
+        {
+            UpdateAllProjectsList();
+            var wanted = IsNavAlongTop
+                ? new List<object>()
+                : ProjectListOptions.Arrange(_navProjects).Select(row => (object)_navItems[row.Id]).ToList();
+            var menu = nvSample.MenuItems;
+            var start = menu.IndexOf(ProjectsHeader) + 1;
+            var end = menu.IndexOf(NewProjectNavItem);
+            if (start <= 0 || end < start) return;
+            if (!menu.Skip(start).Take(end - start).SequenceEqual(wanted))
+            {
+                for (var i = end - 1; i >= start; i--) menu.RemoveAt(i);
+                for (var i = 0; i < wanted.Count; i++) menu.Insert(start + i, wanted[i]);
+            }
+            SelectNavItemForPage();
+        }
+
+        /// <summary>
+        /// Counts the pages of PDFs not counted yet (projects saved before counts were kept), then, sorted by length, puts
+        /// the projects in their places.
+        /// </summary>
+        private async System.Threading.Tasks.Task CountNavPagesAsync(IReadOnlyList<HomeProjectRow> rows)
+        {
+            var counted = false;
+            foreach (var row in rows)
+            {
+                if (await row.CountPagesAsync()) counted = true;
+            }
+            if (counted && ProjectListOptions.Sort is HomeSort.LengthLargest or HomeSort.LengthSmallest) ArrangeProjectNavItems();
+        }
+
+        /// <summary>
+        /// A project as its page has just saved it: its place in the navigation pane, as its pieces, description or name
+        /// may have changed where the sort and filter put it.
+        /// </summary>
+        public void UpdateProjectNavItem(Project project)
+        {
+            var index = _navProjects.FindIndex(row => row.Id == project.Id);
+            if (index < 0) return;
+            var row = new HomeProjectRow(project, _navProjects[index].Folder, NavColumns);
+            _navProjects[index] = row;
+            _navItems[row.Id].Content = row.Name;
+            ArrangeProjectNavItems();
+            if (row.IsCounting) _ = CountNavPagesAsync(new[] { row });
+        }
+
         public void ApplyTheme(ElementTheme theme)
         {
             if (this.Content is FrameworkElement root)
@@ -386,6 +461,35 @@ namespace Sheet_Music_App
         public void SetNavStyle(NavigationViewPaneDisplayMode mode)
         {
             nvSample.PaneDisplayMode = mode;
+            UpdateNavItemsShown();
+            ArrangeProjectNavItems();
+        }
+
+        /// <summary>All Projects' list (along the top), as Home lists them, with the project that's showing selected.</summary>
+        private void UpdateAllProjectsList()
+        {
+            var rows = ProjectListOptions.Arrange(_navProjects);
+            AllProjectsList.ItemsSource = rows;
+            AllProjectsList.SelectedItem = Guid.TryParse(_currentProjectId, out var id) ? rows.FirstOrDefault(row => row.Id == id) : null;
+            AllProjectsList.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AllProjectsEmptyText.Visibility = rows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        // (Up to date as it opens: a project shown since may have moved in the sort, by being opened.)
+        private void AllProjectsFlyout_Opening(object sender, object e) => UpdateAllProjectsList();
+
+        // The list takes the focus (on the project showing, or the first), so the arrow keys go through the projects, as
+        // in a list that drops down; Reset, Filter by and Sort by are before it (Shift+Tab). (With every project filtered
+        // out, Filter by keeps it.)
+        private void AllProjectsFlyout_Opened(object sender, object e) => AllProjectsList.Focus(FocusState.Programmatic);
+
+        /// <summary>A project picked from All Projects' list: its page, as its item down the side would show.</summary>
+        private void AllProjectsList_ItemClick(object sender, ItemClickEventArgs e)
+        {
+            if (e.ClickedItem is not HomeProjectRow row) return;
+            AllProjectsFlyout.Hide();
+            NavigateToItem(row.Id.ToString());
+            SelectNavItemForPage();
         }
 
         public NavigationViewPaneDisplayMode GetNavStyle()
@@ -400,6 +504,16 @@ namespace Sheet_Music_App
 
         private void NvSample_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
         {
+            // All Projects drops its list down (and isn't selected by it, unless a project's page shows: see
+            // SelectNavItemForPage). Once the click is done with: NavigationView focuses the clicked item after this,
+            // which closed a list opened in here (when the focus had been elsewhere).
+            if (ReferenceEquals(args.InvokedItemContainer, AllProjectsNavItem))
+            {
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                    () => FlyoutBase.ShowAttachedFlyout(AllProjectsNavItem));
+                return;
+            }
+
             NavigateToItem(args.IsSettingsInvoked ? "Settings" : args.InvokedItemContainer?.Tag as string);
 
             // NavigationView selects the clicked item once this handler returns, so the selection is put right after
@@ -450,23 +564,38 @@ namespace Sheet_Music_App
         private Type? _shownPageType;
         private object? _shownPageParameter;
 
-        /// <summary>Selects the navigation item of the page that's showing: Home, New Project, a project's, or Settings.</summary>
+        /// <summary>
+        /// Selects the navigation item of the page that's showing: Home, New Project, a project's (along the top, All
+        /// Projects), or Settings.
+        /// </summary>
         private void SelectNavItemForPage()
         {
             object? item =
                 _shownPageType == typeof(HomePage) ? HomeNavItem :
                 _shownPageType == typeof(SettingsPage) ? nvSample.SettingsItem :
                 _shownPageType == typeof(ProjectDetailsPage) && _shownPageParameter as string == ProjectDetailsPage.NewProjectParameter ? NewProjectNavItem :
+                _shownPageType == typeof(ProjectDetailsPage) && IsNavAlongTop ? AllProjectsNavItem :
                 _shownPageType == typeof(ProjectDetailsPage) ? FindProjectNavItem(_currentProjectId) :
                 null;
-            if (item != null && !ReferenceEquals(nvSample.SelectedItem, item))
+            // All Projects can be selected only while it's to be: NavigationView won't select an item that a click
+            // doesn't select (SelectsOnInvoked), even from here (it takes that as a click instead), but elsewhere a
+            // click on it only drops its list down. (Set before it's selected, and after it's left.)
+            bool allProjects = ReferenceEquals(item, AllProjectsNavItem);
+            if (allProjects) AllProjectsNavItem.SelectsOnInvoked = true;
+            // A project the filter leaves out of the pane: nothing is selected.
+            if (item is NavigationViewItem projectItem && _navItems.ContainsValue(projectItem) && !nvSample.MenuItems.Contains(projectItem))
+            {
+                if (nvSample.SelectedItem != null) nvSample.SelectedItem = null;
+            }
+            else if (item != null && !ReferenceEquals(nvSample.SelectedItem, item))
             {
                 nvSample.SelectedItem = item;
             }
+            if (!allProjects) AllProjectsNavItem.SelectsOnInvoked = false;
         }
 
         private NavigationViewItem? FindProjectNavItem(string? projectId) =>
-            projectId == null ? null : nvSample.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag as string == projectId);
+            Guid.TryParse(projectId, out var id) ? _navItems.GetValueOrDefault(id) : null;
 
         // model and selector types moved to namespace scope so XAML can reference them as `local:Category` etc.
 
@@ -492,6 +621,10 @@ namespace Sheet_Music_App
             _currentProjectId = e.SourcePageType == typeof(ProjectDetailsPage) && e.Parameter is string id && Guid.TryParse(id, out _)
                 ? id
                 : null;
+
+            // Along the top, All Projects and New Project only away from Home; the buttons by Projects too.
+            UpdateNavItemsShown();
+            UpdateAllProjectsList();
 
             // The pane and the title follow the page, however it was reached (a click, Back, Forward, or code).
             SelectNavItemForPage();

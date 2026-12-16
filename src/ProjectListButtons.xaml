@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reset, Filter by and Sort by for the projects the navigation lists: beside Projects in the side pane, and in the
+     top bar's All Projects list. Filter by and Sort by open the same choices as Home's, and are in the accent colour
+     when they're not the default; Reset shows only then. The lists follow them, as Home does (ProjectListOptions).
+     Each menu item's Tag is its HomeFilter or HomeSort. -->
+<UserControl
+    x:Class="Sheet_Music_App.ProjectListButtons"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <UserControl.Resources>
+        <!-- Filter by and Sort by: an icon with no fill until it's hovered, or in the accent colour
+             (ProjectListAccentButtonStyle) when the choice isn't the default. -->
+        <Style x:Key="ProjectListButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="ProjectListAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <!-- Reset before them: Home's Reset button, its icon alone, the same size as they are. -->
+        <Style x:Key="ProjectListResetButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel Orientation="Horizontal" Spacing="2">
+        <!-- (Its name in its tooltip, as it has no label.) -->
+        <Button x:Name="ResetButton" Style="{StaticResource ProjectListResetButtonStyle}" Margin="0,0,4,0"
+                Visibility="Collapsed" Click="ResetButton_Click"
+                AutomationProperties.Name="Reset sort and filter"
+                ToolTipService.ToolTip="Reset sort and filter: all projects, the most recently opened first">
+            <FontIcon Glyph="&#xE72C;" FontSize="14" />
+        </Button>
+        <Button x:Name="FilterButton" Style="{StaticResource ProjectListButtonStyle}"
+                AutomationProperties.Name="Filter by">
+            <Button.Resources>
+                <ResourceDictionary Source="ms-appx:///SubtleButtonResources.xaml" />
+            </Button.Resources>
+            <FontIcon Glyph="&#xE71C;" FontSize="14" />
+            <Button.Flyout>
+                <MenuFlyout x:Name="FilterMenu" Placement="BottomEdgeAlignedRight" Opening="Menu_Opening">
+                    <RadioMenuFlyoutItem Text="All projects" Tag="All" GroupName="Filter" Click="FilterItem_Click" />
+                    <RadioMenuFlyoutItem Text="Not empty" Tag="NotEmpty" GroupName="Filter" Click="FilterItem_Click" />
+                    <RadioMenuFlyoutItem Text="With a description" Tag="WithDescription" GroupName="Filter" Click="FilterItem_Click" />
+                </MenuFlyout>
+            </Button.Flyout>
+        </Button>
+        <Button x:Name="SortButton" Style="{StaticResource ProjectListButtonStyle}"
+                AutomationProperties.Name="Sort by">
+            <Button.Resources>
+                <ResourceDictionary Source="ms-appx:///SubtleButtonResources.xaml" />
+            </Button.Resources>
+            <FontIcon Glyph="&#xE8CB;" FontSize="14" />
+            <Button.Flyout>
+                <MenuFlyout x:Name="SortMenu" Placement="BottomEdgeAlignedRight" Opening="Menu_Opening">
+                    <RadioMenuFlyoutItem Text="Length (largest first)" Tag="LengthLargest" GroupName="Sort" Click="SortItem_Click" />
+                    <RadioMenuFlyoutItem Text="Length (smallest first)" Tag="LengthSmallest" GroupName="Sort" Click="SortItem_Click" />
+                    <MenuFlyoutSeparator />
+                    <RadioMenuFlyoutItem Text="Pieces (most first)" Tag="PiecesMost" GroupName="Sort" Click="SortItem_Click" />
+                    <RadioMenuFlyoutItem Text="Pieces (fewest first)" Tag="PiecesFewest" GroupName="Sort" Click="SortItem_Click" />
+                    <MenuFlyoutSeparator />
+                    <RadioMenuFlyoutItem Text="Alphabetical (A to Z)" Tag="NameAToZ" GroupName="Sort" Click="SortItem_Click" />
+                    <RadioMenuFlyoutItem Text="Alphabetical (Z to A)" Tag="NameZToA" GroupName="Sort" Click="SortItem_Click" />
+                    <MenuFlyoutSeparator />
+                    <RadioMenuFlyoutItem Text="Date created (newest first)" Tag="CreatedNewest" GroupName="Sort" Click="SortItem_Click" />
+                    <RadioMenuFlyoutItem Text="Date created (oldest first)" Tag="CreatedOldest" GroupName="Sort" Click="SortItem_Click" />
+                    <MenuFlyoutSeparator />
+                    <RadioMenuFlyoutItem Text="Last opened (recent first)" Tag="OpenedRecent" GroupName="Sort" Click="SortItem_Click" />
+                    <RadioMenuFlyoutItem Text="Last opened (oldest first)" Tag="OpenedOldest" GroupName="Sort" Click="SortItem_Click" />
+                </MenuFlyout>
+            </Button.Flyout>
+        </Button>
+    </StackPanel>
+</UserControl>
