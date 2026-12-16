@@ -62,6 +62,12 @@ namespace Sheet_Music_App
                 root.ActualThemeChanged += (_, _) => UpdateCaptionButtons();
             }
 
+            // The navigation where it was left (Settings > Navigation), before its items are put in place for it.
+            if (AppSettings.Current.NavigationStyle == TopNavigationStyle)
+            {
+                nvSample.PaneDisplayMode = NavigationViewPaneDisplayMode.Top;
+            }
+
             // Populate project nav items dynamically from storage
             _startup = PopulateProjectNavItemsAsync();
             Closed += (_, _) => _closed = true;
@@ -458,11 +464,22 @@ namespace Sheet_Music_App
             }
         }
 
+        // AppSettings.NavigationStyle for the navigation along the top (anything else is down the left).
+        private const string TopNavigationStyle = "Top";
+
+        /// <summary>
+        /// Settings > Navigation: down the left (Auto) or along the top, kept for next time. (Settings' choice is set as
+        /// it opens, to what's showing: that changes nothing.)
+        /// </summary>
         public void SetNavStyle(NavigationViewPaneDisplayMode mode)
         {
+            if (nvSample.PaneDisplayMode == mode) return;
             nvSample.PaneDisplayMode = mode;
             UpdateNavItemsShown();
             ArrangeProjectNavItems();
+
+            AppSettings.Current.NavigationStyle = mode == NavigationViewPaneDisplayMode.Top ? TopNavigationStyle : null;
+            AppSettings.Current.Save();
         }
 
         /// <summary>All Projects' list (along the top), as Home lists them, with the project that's showing selected.</summary>

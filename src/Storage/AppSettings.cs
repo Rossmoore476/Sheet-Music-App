@@ -47,6 +47,9 @@ namespace Sheet_Music_App.Storage
         /// <summary>Which way the open project's pages scroll (View > Page movement): down (null or "Vertical") or "SideToSide".</summary>
         public string? PageMovement { get; set; }
 
+        /// <summary>Where the navigation is (Settings > Navigation): down the left (null or "Left") or along the "Top".</summary>
+        public string? NavigationStyle { get; set; }
+
         /// <summary>The settings, loaded from disk the first time they're needed.</summary>
         public static AppSettings Current => _current ??= Load();
 
