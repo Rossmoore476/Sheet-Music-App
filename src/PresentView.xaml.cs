@@ -1,4 +1,5 @@
 using Microsoft.UI;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
@@ -296,6 +297,38 @@ namespace Sheet_Music_App
             else
             {
                 TurnForward();
+            }
+            e.Handled = true;
+        }
+
+        // A swipe: far enough across (in view pixels), or a quick flick a shorter way, more across than up or down.
+        private const double SwipeDistance = 48;
+        private const double FlickDistance = 16;
+        private const double FlickSpeed = 0.5; // view pixels a millisecond
+        private const double SwipeSteepness = 1.5; // across, for each one up or down
+
+        /// <summary>
+        /// A swipe with a finger or pen: to the left turns forward, as a book's page is turned, and to the right turns
+        /// back, a step each (as a tap). Not with a mouse, nor straight up or down. (A tap stays a tap: a stroke short
+        /// enough to be one is never a swipe.)
+        /// </summary>
+        private void PageSurface_ManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
+        {
+            if (e.PointerDeviceType == PointerDeviceType.Mouse) return;
+            var across = e.Cumulative.Translation.X;
+            var upDown = e.Cumulative.Translation.Y;
+            var speed = Math.Abs(e.Velocities.Linear.X);
+            var distance = Math.Abs(across);
+            var isSwipe = distance > SwipeSteepness * Math.Abs(upDown)
+                && (distance >= SwipeDistance || (distance >= FlickDistance && speed >= FlickSpeed));
+            if (!isSwipe) return;
+            if (across < 0)
+            {
+                TurnForward();
+            }
+            else
+            {
+                TurnBack();
             }
             e.Handled = true;
         }

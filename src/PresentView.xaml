@@ -16,14 +16,17 @@
     <!-- No background: the window's Mica shows around the page, in the light or dark theme.
          (The host hides everything else in the window while presenting.) -->
     <Grid>
-        <!-- Tap or click the left third to turn back, the right two thirds to turn forward.
+        <!-- Tap or click the left third to turn back, the right two thirds to turn forward. Or, with a finger or pen,
+             swipe left to turn forward and right to turn back (a mouse drag doesn't turn).
              Double taps are off so that two quick taps turn two half pages, not one. -->
         <Grid x:Name="PageSurface"
               Background="Transparent"
               IsDoubleTapEnabled="False"
               IsRightTapEnabled="False"
               IsHoldingEnabled="False"
-              Tapped="PageSurface_Tapped">
+              Tapped="PageSurface_Tapped"
+              ManipulationMode="TranslateX,TranslateY"
+              ManipulationCompleted="PageSurface_ManipulationCompleted">
             <!-- Page n. During a half turn only its bottom half shows. -->
             <Image x:Name="LowerPageImage"
                    Stretch="Uniform"
