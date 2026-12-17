@@ -199,16 +199,21 @@ namespace Sheet_Music_App
             // Under their labels ("Created", "Last opened").
             CreatedText.Text = FormatDay(_project.Created);
             OpenedText.Text = _project.LastOpened is DateTime lastOpened ? FormatDay(lastOpened) : "Not yet";
+            // (Kept up to date with the cards by PieceCards_CollectionChanged; set here too for a project with none.)
+            PiecesText.Text = _pieceCards.Count.ToString();
             // (A new project has no dates yet.)
             DatesPanel.Visibility = IsNewProject ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        // Total length follows the pieces: added, removed, and each one's page count, trimming and hiding.
+        // Pieces and Total length follow the pieces: added, removed, and (the length) each one's page count, trimming
+        // and hiding.
         private void PieceCards_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
             // (Old before new: a move lists the card in both.)
             if (e.OldItems != null) foreach (PieceCardViewModel card in e.OldItems) card.PropertyChanged -= PieceCard_PropertyChanged;
             if (e.NewItems != null) foreach (PieceCardViewModel card in e.NewItems) card.PropertyChanged += PieceCard_PropertyChanged;
+            // Every piece, hidden ones too, as Home counts them.
+            PiecesText.Text = _pieceCards.Count.ToString();
             UpdateTotalLength();
         }
 
@@ -960,6 +965,13 @@ namespace Sheet_Music_App
             {
                 MainWindow.Current?.ShowProjectFullscreen(id.ToString());
             }
+        }
+
+        /// <summary>Copyright details: the project's copyright level and description, saved if changed.</summary>
+        private async void CopyrightDetailsMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (_project == null || IsNewProject) return;
+            if (await ProjectCommands.EditCopyrightAsync(this, _project)) await SaveProjectAsync();
         }
 
         private async void DeleteProjectMenuItem_Click(object sender, RoutedEventArgs e)

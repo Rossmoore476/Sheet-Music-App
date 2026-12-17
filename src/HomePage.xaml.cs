@@ -710,6 +710,23 @@ namespace Sheet_Music_App
             if (RowFor(sender) is HomeProjectRow row) await ProjectCommands.ShowFolderAsync(this, row.Folder);
         }
 
+        /// <summary>
+        /// Copyright details: the project's copyright level and description, as saved now, and saved again if changed.
+        /// </summary>
+        private async void CopyrightDetailsMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (await LoadProjectAsync(sender, "Couldn't open the copyright details") is not Project project) return;
+            if (!await ProjectCommands.EditCopyrightAsync(this, project)) return;
+            try
+            {
+                await _storage!.SaveProjectAsync(project);
+            }
+            catch (Exception ex)
+            {
+                await Dialogs.ShowMessageAsync(this, "Couldn't save the copyright details", ex.Message);
+            }
+        }
+
         private async void PrintMenuItem_Click(object sender, RoutedEventArgs e)
         {
             if (ProjectPrinting.IsBusy) return;
@@ -753,7 +770,7 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
-        /// For Print and Export: the menu's project as it is on disk now, or null, having said why, if it can't be read.
+        /// For Print, Export and Copyright details: the menu's project as it is on disk now, or null, having said why, if it can't be read.
         /// </summary>
         private async Task<Project?> LoadProjectAsync(object sender, string failureTitle)
         {

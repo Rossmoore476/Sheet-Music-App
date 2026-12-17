@@ -15,6 +15,10 @@ namespace Sheet_Music_App.Models
         /// <summary>When the project was last opened (its music shown), or null if it never has been.</summary>
         public DateTime? LastOpened { get; set; }
         public List<Piece> Pieces { get; set; } = new List<Piece>();
+        /// <summary>Whether the project's music is copyrighted or free to share, as the user says (Copyright details).</summary>
+        public CopyrightLevel CopyrightLevel { get; set; }
+        /// <summary>The user's notes on the copyright: who holds it, the licence, where the music came from. Empty if none.</summary>
+        public string CopyrightDescription { get; set; } = string.Empty;
         public StorageInfo Storage { get; set; } = new StorageInfo();
         public int Version { get; set; } = 1;
 
@@ -23,6 +27,20 @@ namespace Sheet_Music_App.Models
         /// isn't saved with the project.)
         /// </summary>
         public bool HasMusicToShow() => Pieces.Any(p => !p.IsHidden && p.Pdfs?.Count > 0);
+    }
+
+    /// <summary>
+    /// A project's copyright, as the user sets it in Copyright details. Saved by name (so project.json reads
+    /// "PublicDomain", and the order can change); projects saved before it existed are <see cref="NotSet"/>.
+    /// </summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public enum CopyrightLevel
+    {
+        NotSet,
+        PublicDomain,
+        /// <summary>Copyrighted, but free to share under a licence such as Creative Commons.</summary>
+        OpenlyLicensed,
+        Copyrighted,
     }
 
     public class Piece

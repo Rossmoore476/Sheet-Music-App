@@ -208,8 +208,9 @@
                                  AutomationProperties.Name="Project description"
                                  PreviewKeyDown="DescriptionBox_PreviewKeyDown" LostFocus="DescriptionBox_LostFocus" />
 
-                        <!-- When the project was made and last opened, and how many pages opening it shows: small
-                             labels over the values, like a properties panel, with soft lines between them. -->
+                        <!-- When the project was made and last opened, how many pieces it has and how many pages opening
+                             it shows (as Home's Jump back in card shows them): small labels over the values, like a
+                             properties panel, with soft lines between them. -->
                         <StackPanel x:Name="DatesPanel" Orientation="Horizontal" Spacing="16" Margin="0,8,0,0">
                             <StackPanel>
                                 <TextBlock Text="Created" Style="{StaticResource CaptionTextBlockStyle}"
@@ -222,6 +223,13 @@
                                 <TextBlock Text="Last opened" Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                 <TextBlock x:Name="OpenedText" Style="{StaticResource BodyTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Border Width="1" Margin="0,3" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <StackPanel>
+                                <TextBlock Text="Pieces" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock x:Name="PiecesText" Style="{StaticResource BodyTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                             <Border Width="1" Margin="0,3" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -251,6 +259,12 @@
                                     <MenuFlyoutItem Text="Show in folder" Click="ShowInFolderMenuItem_Click">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE838;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <!-- (The icon font has no copyright sign, so it's the text font's.) -->
+                                    <MenuFlyoutItem Text="Copyright details" Click="CopyrightDetailsMenuItem_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon FontFamily="Segoe UI" Glyph="&#x00A9;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutItem x:Name="PrintMenuItem" Text="Print" Click="PrintMenuItem_Click">

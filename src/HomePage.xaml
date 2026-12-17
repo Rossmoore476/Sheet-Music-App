@@ -97,6 +97,12 @@
                     <FontIcon Glyph="&#xE838;" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
+            <!-- (The icon font has no copyright sign, so it's the text font's.) -->
+            <MenuFlyoutItem Text="Copyright details" Click="CopyrightDetailsMenuItem_Click">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon FontFamily="Segoe UI" Glyph="&#x00A9;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
             <MenuFlyoutItem Text="Print" Tag="Print" Click="PrintMenuItem_Click">
                 <MenuFlyoutItem.Icon>
                     <FontIcon Glyph="&#xE749;" />
