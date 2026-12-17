@@ -510,6 +510,7 @@ namespace Sheet_Music_App
             if (width <= 0) return;
             const double Gap = 24;
             var any = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+            JumpBackDetails.Spacing = DetailsSpacing;
             JumpBackDetails.Measure(any);
             JumpBackButtons.Measure(any);
             var infoWidth = Math.Max(JumpBackDetails.DesiredSize.Width, JumpBackButtons.DesiredSize.Width);
@@ -518,7 +519,14 @@ namespace Sheet_Music_App
             bool fits = room - Gap - JumpBackPreview.Width >= infoWidth;
             JumpBackPreview.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
             JumpBackCard.ColumnSpacing = fits ? Gap : 0;
+
+            // In the narrowest windows, with every detail shown (a copyright level among them), they may not fit even
+            // without the preview: closer together then, rather than cut off at the card's edge.
+            if (JumpBackDetails.DesiredSize.Width > room) JumpBackDetails.Spacing = TightDetailsSpacing;
         }
+
+        // The space each side of the soft lines between the details: as on the project's page, or less when tight.
+        private const double DetailsSpacing = 16, TightDetailsSpacing = 8;
 
         /// <summary>Jump back in's Open project: its music, as its page's Open project shows it.</summary>
         private void JumpBackOpenButton_Click(object sender, RoutedEventArgs e)

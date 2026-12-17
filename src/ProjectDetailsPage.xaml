@@ -189,12 +189,18 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel>
-                <!-- Header: name, description and dates on the left; project commands on the right. -->
+                <!-- Header: name and description on the left, project commands on the right; under both, the
+                     details and the copyright description, which can use the room under the commands (so the details
+                     aren't cut off beside them in a narrow window). -->
                 <Grid ColumnSpacing="24">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
                     <StackPanel Spacing="4">
                         <TextBox x:Name="TitleBox" Style="{StaticResource InlineEditTextBoxStyle}"
@@ -208,50 +214,6 @@
                                  AutomationProperties.Name="Project description"
                                  PreviewKeyDown="DescriptionBox_PreviewKeyDown" LostFocus="DescriptionBox_LostFocus" />
 
-                        <!-- When the project was made and last opened, how many pieces it has, how many pages opening it
-                             shows, and its copyright (once set) - as Home's Jump back in card shows them: small labels
-                             over the values, like a properties panel, with soft lines between them. -->
-                        <StackPanel x:Name="DatesPanel" Orientation="Horizontal" Spacing="16" Margin="0,8,0,0">
-                            <StackPanel>
-                                <TextBlock Text="Created" Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                <TextBlock x:Name="CreatedText" Style="{StaticResource BodyTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <Border Width="1" Margin="0,3" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                            <StackPanel>
-                                <TextBlock Text="Last opened" Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                <TextBlock x:Name="OpenedText" Style="{StaticResource BodyTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <Border Width="1" Margin="0,3" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                            <StackPanel>
-                                <TextBlock Text="Pieces" Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                <TextBlock x:Name="PiecesText" Style="{StaticResource BodyTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <Border Width="1" Margin="0,3" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                            <StackPanel>
-                                <TextBlock Text="Total length" Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                <TextBlock x:Name="TotalLengthText" Style="{StaticResource BodyTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <Border x:Name="CopyrightLevelDivider" Width="1" Margin="0,3"
-                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                            <StackPanel x:Name="CopyrightLevelPanel">
-                                <TextBlock Text="Copyright" Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                <TextBlock x:Name="CopyrightLevelText" Style="{StaticResource BodyTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                        </StackPanel>
-                        <!-- The copyright description (Copyright details), when there is one. -->
-                        <TextBlock x:Name="CopyrightDescriptionText" Style="{StaticResource BodyTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,12,0,0"
-                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="0,4,0,0">
@@ -309,8 +271,8 @@
                             </Button.Flyout>
                         </Button>
 
-                        <!-- A new project's commands, in place of Open project and its "..." (StartNewProject). Add
-                             project is greyed out until the project has a name. -->
+                        <!-- A new project's commands, in place of Open project and its "..." (StartNewProject): Add
+                             project (greyed out until the project has a name), Cancel, and a "..." of its own. -->
                         <Button x:Name="AddProjectButton" Style="{StaticResource AccentButtonStyle}" Click="AddProjectButton_Click"
                                 Visibility="Collapsed" IsEnabled="False" AutomationProperties.Name="Add project">
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -329,6 +291,69 @@
                                 <TextBlock Text="Cancel" />
                             </StackPanel>
                         </Button>
+                        <!-- A new project's "...": its copyright details, kept with it until it's added. "Add copyright
+                             details" until something's been set, then "Edit copyright details" (NewProjectMenu_Opening). -->
+                        <Button x:Name="NewProjectMoreButton" Visibility="Collapsed"
+                                AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
+                            <FontIcon Glyph="&#xE712;" FontSize="16" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="NewProjectMenu_Opening">
+                                    <MenuFlyoutItem x:Name="NewProjectCopyrightMenuItem" Text="Add copyright details"
+                                                    Click="NewProjectCopyrightMenuItem_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <PathIcon Data="M8,0.5 A7.5,7.5 0 1 1 8,15.5 A7.5,7.5 0 1 1 8,0.5 Z M8,1.5 A6.5,6.5 0 1 1 8,14.5 A6.5,6.5 0 1 1 8,1.5 Z M10.83,5.17 A4,4 0 1 0 10.83,10.83 L10.12,10.12 A3,3 0 1 1 10.12,5.88 Z" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel x:Name="DetailsArea" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0">
+                        <!-- When the project was made and last opened, how many pieces it has, how many pages opening it
+                             shows, and its copyright (once set) - as Home's Jump back in card shows them: small labels
+                             over the values, like a properties panel, with soft lines between them. -->
+                        <StackPanel x:Name="DatesPanel" Orientation="Horizontal" Spacing="16">
+                            <StackPanel>
+                                <TextBlock Text="Created" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock x:Name="CreatedText" Style="{StaticResource BodyTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Border Width="1" Margin="0,3" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <StackPanel>
+                                <TextBlock Text="Last opened" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock x:Name="OpenedText" Style="{StaticResource BodyTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Border Width="1" Margin="0,3" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <StackPanel>
+                                <TextBlock Text="Pieces" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock x:Name="PiecesText" Style="{StaticResource BodyTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Border Width="1" Margin="0,3" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <StackPanel>
+                                <TextBlock Text="Total length" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock x:Name="TotalLengthText" Style="{StaticResource BodyTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Border x:Name="CopyrightLevelDivider" Width="1" Margin="0,3"
+                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <StackPanel x:Name="CopyrightLevelPanel">
+                                <TextBlock Text="Copyright" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock x:Name="CopyrightLevelText" Style="{StaticResource BodyTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <!-- The copyright description (Copyright details), when there is one. -->
+                        <TextBlock x:Name="CopyrightDescriptionText" Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,12,0,0"
+                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                     </StackPanel>
                 </Grid>
 

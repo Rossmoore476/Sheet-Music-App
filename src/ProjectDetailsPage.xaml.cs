@@ -116,8 +116,8 @@ namespace Sheet_Music_App
 
         /// <summary>
         /// A new project: the same page, working on a project that's only saved (with its PDFs copied in) when Add
-        /// project is pressed. It has no dates yet, and Add project and Cancel take the place of Open project and its
-        /// "..." menu.
+        /// project is pressed. It has no dates yet, and Add project, Cancel and a "..." menu of its own (copyright
+        /// details) take the place of Open project and its "..." menu.
         /// </summary>
         private void StartNewProject()
         {
@@ -125,7 +125,7 @@ namespace Sheet_Music_App
             _storage = AppSettings.Current.CreateProjectStorage();
             _project = new Project();
             OpenProjectButton.Visibility = ProjectMoreButton.Visibility = Visibility.Collapsed;
-            AddProjectButton.Visibility = CancelNewProjectButton.Visibility = Visibility.Visible;
+            AddProjectButton.Visibility = CancelNewProjectButton.Visibility = NewProjectMoreButton.Visibility = Visibility.Visible;
             // Add project needs a name: as soon as one's typed, not when the edit ends (a click on Add project ends
             // it, but the press would already have landed on a greyed-out button).
             TitleBox.TextChanged += (_, _) => UpdateAddProjectButton();
@@ -174,7 +174,7 @@ namespace Sheet_Music_App
             _project = null;
             TitleBox.Text = title;
             DescriptionBox.Text = detail;
-            DatesPanel.Visibility = Visibility.Collapsed;
+            DetailsArea.Visibility = Visibility.Collapsed;
             _pieceCards.Clear();
             SetProjectCommandsEnabled(false);
         }
@@ -201,8 +201,8 @@ namespace Sheet_Music_App
             OpenedText.Text = _project.LastOpened is DateTime lastOpened ? FormatDay(lastOpened) : "Not yet";
             // (Kept up to date with the cards by PieceCards_CollectionChanged; set here too for a project with none.)
             PiecesText.Text = _pieceCards.Count.ToString();
-            // (A new project has no dates yet.)
-            DatesPanel.Visibility = IsNewProject ? Visibility.Collapsed : Visibility.Visible;
+            // (A new project has no dates yet, nor its copyright description here: it's in Copyright details.)
+            DetailsArea.Visibility = IsNewProject ? Visibility.Collapsed : Visibility.Visible;
             ShowCopyright();
         }
 
@@ -984,6 +984,26 @@ namespace Sheet_Music_App
             }
         }
 
+        /// <summary>A new project's "...": Add copyright details, or Edit once a level or description has been set.</summary>
+        private void NewProjectMenu_Opening(object sender, object e)
+        {
+            NewProjectCopyrightMenuItem.Text = HasCopyrightDetails() ? "Edit copyright details" : "Add copyright details";
+        }
+
+        private bool HasCopyrightDetails() =>
+            _project != null && (_project.CopyrightLevel != CopyrightLevel.NotSet
+                                 || !string.IsNullOrWhiteSpace(_project.CopyrightDescription));
+
+        /// <summary>
+        /// A new project's Add (or Edit) copyright details: the same dialog as a project's Copyright details, kept with
+        /// the new project until Add project saves it.
+        /// </summary>
+        private async void NewProjectCopyrightMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (_project == null || !IsNewProject) return;
+            await ProjectCommands.EditCopyrightAsync(this, _project);
+        }
+
         /// <summary>Copyright details: the project's copyright level and description, saved if changed.</summary>
         private async void CopyrightDetailsMenuItem_Click(object sender, RoutedEventArgs e)
         {
@@ -1089,7 +1109,7 @@ namespace Sheet_Music_App
         /// <summary>Whether a new project has anything entered that leaving would lose.</summary>
         private bool HasUnsavedNewProject() =>
             IsNewProject && _project != null &&
-            (_project.Name.Length > 0 || _project.Description.Length > 0 || _project.Pieces.Count > 0
+            (_project.Name.Length > 0 || _project.Description.Length > 0 || _project.Pieces.Count > 0 || HasCopyrightDetails()
              // (Typed, but the edit not ended yet.)
              || TitleBox.Text.Trim().Length > 0 || DescriptionBox.Text.Trim().Length > 0);
 
