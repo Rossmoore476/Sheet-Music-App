@@ -203,6 +203,23 @@ namespace Sheet_Music_App
             PiecesText.Text = _pieceCards.Count.ToString();
             // (A new project has no dates yet.)
             DatesPanel.Visibility = IsNewProject ? Visibility.Collapsed : Visibility.Visible;
+            ShowCopyright();
+        }
+
+        /// <summary>
+        /// The copyright level beside the dates, and the description under them: each only once set (and not on a new
+        /// project, which can't have one yet).
+        /// </summary>
+        private void ShowCopyright()
+        {
+            if (_project == null) return;
+            var level = ProjectCommands.CopyrightLevelText(_project.CopyrightLevel);
+            CopyrightLevelText.Text = level;
+            CopyrightLevelPanel.Visibility = CopyrightLevelDivider.Visibility =
+                level.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var description = IsNewProject ? string.Empty : _project.CopyrightDescription?.Trim() ?? string.Empty;
+            CopyrightDescriptionText.Text = description;
+            CopyrightDescriptionText.Visibility = description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // Pieces and Total length follow the pieces: added, removed, and (the length) each one's page count, trimming
@@ -971,7 +988,9 @@ namespace Sheet_Music_App
         private async void CopyrightDetailsMenuItem_Click(object sender, RoutedEventArgs e)
         {
             if (_project == null || IsNewProject) return;
-            if (await ProjectCommands.EditCopyrightAsync(this, _project)) await SaveProjectAsync();
+            if (!await ProjectCommands.EditCopyrightAsync(this, _project)) return;
+            ShowCopyright();
+            await SaveProjectAsync();
         }
 
         private async void DeleteProjectMenuItem_Click(object sender, RoutedEventArgs e)

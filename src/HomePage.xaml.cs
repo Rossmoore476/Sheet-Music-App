@@ -206,10 +206,10 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
-        /// Details view's columns for its width: as many of Created, Last opened, Pieces and Pages as fit beside a title
-        /// at least <see cref="TitleMinWidth"/> wide. As it narrows they're left out in this order: Created, Pieces,
-        /// Pages, Last opened; but the one the projects are sorted by is always left out last. (Those left keep their
-        /// places.)
+        /// Details view's columns for its width: as many of Created, Last opened, Pieces, Pages and Copyright as fit beside
+        /// a title at least <see cref="TitleMinWidth"/> wide. As it narrows they're left out in this order: Copyright,
+        /// Created, Pieces, Pages, Last opened; but the one the projects are sorted by is always left out last. (Those
+        /// left keep their places.)
         /// </summary>
         private void ArrangeColumns()
         {
@@ -218,7 +218,7 @@ namespace Sheet_Music_App
             var room = width - DetailsFixedWidth - TitleMinWidth;
 
             // Most wanted first.
-            var wanted = new List<HomeColumn> { HomeColumn.LastOpened, HomeColumn.Pages, HomeColumn.Pieces, HomeColumn.Created };
+            var wanted = new List<HomeColumn> { HomeColumn.LastOpened, HomeColumn.Pages, HomeColumn.Pieces, HomeColumn.Created, HomeColumn.Copyright };
             if (SortColumn is HomeColumn sortColumn)
             {
                 wanted.Remove(sortColumn);
@@ -450,6 +450,9 @@ namespace Sheet_Music_App
             JumpBackOpenedText.Text = row.LastOpenedText;
             JumpBackPiecesText.Text = row.PiecesText;
             JumpBackLengthText.Text = row.LengthText;
+            JumpBackCopyrightText.Text = row.CopyrightText;
+            JumpBackCopyrightPanel.Visibility = JumpBackCopyrightDivider.Visibility =
+                row.CopyrightText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             JumpBackOpenButton.IsEnabled = row.HasMusicToShow;
             JumpBackPanel.Visibility = Visibility.Visible;
 
@@ -724,7 +727,10 @@ namespace Sheet_Music_App
             catch (Exception ex)
             {
                 await Dialogs.ShowMessageAsync(this, "Couldn't save the copyright details", ex.Message);
+                return;
             }
+            // Listed again, so its Copyright column (and Jump back in, if it's that one) say what was saved.
+            if (Frame?.Content == this) await LoadProjectsAsync();
         }
 
         private async void PrintMenuItem_Click(object sender, RoutedEventArgs e)
@@ -793,7 +799,7 @@ namespace Sheet_Music_App
     }
 
     /// <summary>One of Home's details view's date and count columns.</summary>
-    public enum HomeColumn { Created, LastOpened, Pieces, Pages }
+    public enum HomeColumn { Created, LastOpened, Pieces, Pages, Copyright }
 
     /// <summary>
     /// Which of Home's details view's date and count columns show: the header's and every row's columns bind to this
@@ -801,14 +807,19 @@ namespace Sheet_Music_App
     /// </summary>
     public sealed class HomeColumns : INotifyPropertyChanged
     {
-        // A date column's width and a count column's, each with its gap.
+        // A date column's width, a count column's and the copyright's (room for "Openly licensed"), each with its gap.
         private const double DateWidth = 128;
         private const double CountWidth = 80;
+        private const double CopyrightColumnWidth = 136;
 
         private HashSet<HomeColumn> _shown = new(Enum.GetValues<HomeColumn>());
 
-        internal static double WidthOf(HomeColumn column) =>
-            column is HomeColumn.Created or HomeColumn.LastOpened ? DateWidth : CountWidth;
+        internal static double WidthOf(HomeColumn column) => column switch
+        {
+            HomeColumn.Created or HomeColumn.LastOpened => DateWidth,
+            HomeColumn.Copyright => CopyrightColumnWidth,
+            _ => CountWidth,
+        };
 
         private GridLength Width(HomeColumn column) => new(_shown.Contains(column) ? WidthOf(column) : 0);
         private Visibility Shows(HomeColumn column) => _shown.Contains(column) ? Visibility.Visible : Visibility.Collapsed;
@@ -817,10 +828,12 @@ namespace Sheet_Music_App
         public GridLength LastOpenedWidth => Width(HomeColumn.LastOpened);
         public GridLength PiecesWidth => Width(HomeColumn.Pieces);
         public GridLength PagesWidth => Width(HomeColumn.Pages);
+        public GridLength CopyrightWidth => Width(HomeColumn.Copyright);
         public Visibility CreatedVisibility => Shows(HomeColumn.Created);
         public Visibility LastOpenedVisibility => Shows(HomeColumn.LastOpened);
         public Visibility PiecesVisibility => Shows(HomeColumn.Pieces);
         public Visibility PagesVisibility => Shows(HomeColumn.Pages);
+        public Visibility CopyrightVisibility => Shows(HomeColumn.Copyright);
 
         /// <summary>Shows these columns, and not the others.</summary>
         internal void Show(IReadOnlySet<HomeColumn> shown)
@@ -829,8 +842,9 @@ namespace Sheet_Music_App
             _shown = new(shown);
             foreach (var name in new[]
             {
-                nameof(CreatedWidth), nameof(LastOpenedWidth), nameof(PiecesWidth), nameof(PagesWidth),
+                nameof(CreatedWidth), nameof(LastOpenedWidth), nameof(PiecesWidth), nameof(PagesWidth), nameof(CopyrightWidth),
                 nameof(CreatedVisibility), nameof(LastOpenedVisibility), nameof(PiecesVisibility), nameof(PagesVisibility),
+                nameof(CopyrightVisibility),
             })
             {
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
@@ -870,6 +884,7 @@ namespace Sheet_Music_App
             CreatedText = ProjectDetailsPage.FormatDay(Created);
             LastOpenedText = LastOpened is DateTime opened ? ProjectDetailsPage.FormatDay(opened) : "Not yet";
             PiecesText = PieceCount.ToString();
+            CopyrightText = ProjectCommands.CopyrightLevelText(project.CopyrightLevel);
 
             // As a project's page counts its total length: the pages shown when it's opened, so not hidden pieces, nor
             // pages trimmed off.
@@ -907,6 +922,8 @@ namespace Sheet_Music_App
         /// <summary>When it was last opened, or "Not yet".</summary>
         public string LastOpenedText { get; }
         public string PiecesText { get; }
+        /// <summary>Its copyright level ("Public domain"), or empty if not set.</summary>
+        public string CopyrightText { get; }
         /// <summary>How many pages opening it shows ("…" while they're being counted).</summary>
         public string PagesText => IsCounting ? "…" : PageCount.ToString();
         /// <summary>How many pages opening it shows, as its page's Total length says it ("23 pages", "Counting…").</summary>

@@ -24,6 +24,10 @@ namespace Sheet_Music_App
             (CopyrightLevel.Copyrighted, "Copyrighted"),
         };
 
+        /// <summary>A copyright level as shown in the app ("Public domain"), or empty for Not set, which isn't shown.</summary>
+        public static string CopyrightLevelText(CopyrightLevel level) =>
+            level == CopyrightLevel.NotSet ? string.Empty : Array.Find(CopyrightLevels, c => c.Level == level).Text ?? string.Empty;
+
         /// <summary>
         /// Copyright details: the project's copyright level and description, to change. Puts what's saved into
         /// <paramref name="project"/>, and says whether anything changed (not if cancelled); saving it is the caller's.

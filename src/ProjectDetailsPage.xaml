@@ -208,9 +208,9 @@
                                  AutomationProperties.Name="Project description"
                                  PreviewKeyDown="DescriptionBox_PreviewKeyDown" LostFocus="DescriptionBox_LostFocus" />
 
-                        <!-- When the project was made and last opened, how many pieces it has and how many pages opening
-                             it shows (as Home's Jump back in card shows them): small labels over the values, like a
-                             properties panel, with soft lines between them. -->
+                        <!-- When the project was made and last opened, how many pieces it has, how many pages opening it
+                             shows, and its copyright (once set) - as Home's Jump back in card shows them: small labels
+                             over the values, like a properties panel, with soft lines between them. -->
                         <StackPanel x:Name="DatesPanel" Orientation="Horizontal" Spacing="16" Margin="0,8,0,0">
                             <StackPanel>
                                 <TextBlock Text="Created" Style="{StaticResource CaptionTextBlockStyle}"
@@ -239,7 +239,19 @@
                                 <TextBlock x:Name="TotalLengthText" Style="{StaticResource BodyTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
+                            <Border x:Name="CopyrightLevelDivider" Width="1" Margin="0,3"
+                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <StackPanel x:Name="CopyrightLevelPanel">
+                                <TextBlock Text="Copyright" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock x:Name="CopyrightLevelText" Style="{StaticResource BodyTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
                         </StackPanel>
+                        <!-- The copyright description (Copyright details), when there is one. -->
+                        <TextBlock x:Name="CopyrightDescriptionText" Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,12,0,0"
+                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="0,4,0,0">
@@ -261,10 +273,11 @@
                                             <FontIcon Glyph="&#xE838;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
-                                    <!-- (The icon font has no copyright sign, so it's the text font's.) -->
+                                    <!-- The icon font has no copyright sign, so it's drawn: a circle and a C, with the icons' 1px
+                                         lines, filling the same 16x16 box as theirs (as Home's menu's). -->
                                     <MenuFlyoutItem Text="Copyright details" Click="CopyrightDetailsMenuItem_Click">
                                         <MenuFlyoutItem.Icon>
-                                            <FontIcon FontFamily="Segoe UI" Glyph="&#x00A9;" />
+                                            <PathIcon Data="M8,0.5 A7.5,7.5 0 1 1 8,15.5 A7.5,7.5 0 1 1 8,0.5 Z M8,1.5 A6.5,6.5 0 1 1 8,14.5 A6.5,6.5 0 1 1 8,1.5 Z M10.83,5.17 A4,4 0 1 0 10.83,10.83 L10.12,10.12 A3,3 0 1 1 10.12,5.88 Z" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutItem x:Name="PrintMenuItem" Text="Print" Click="PrintMenuItem_Click">

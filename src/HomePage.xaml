@@ -97,10 +97,11 @@
                     <FontIcon Glyph="&#xE838;" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
-            <!-- (The icon font has no copyright sign, so it's the text font's.) -->
+            <!-- The icon font has no copyright sign, so it's drawn: a circle and a C, with the icons' 1px lines,
+                 filling the same 16x16 box as theirs (as the project page's menu's). -->
             <MenuFlyoutItem Text="Copyright details" Click="CopyrightDetailsMenuItem_Click">
                 <MenuFlyoutItem.Icon>
-                    <FontIcon FontFamily="Segoe UI" Glyph="&#x00A9;" />
+                    <PathIcon Data="M8,0.5 A7.5,7.5 0 1 1 8,15.5 A7.5,7.5 0 1 1 8,0.5 Z M8,1.5 A6.5,6.5 0 1 1 8,14.5 A6.5,6.5 0 1 1 8,1.5 Z M10.83,5.17 A4,4 0 1 0 10.83,10.83 L10.12,10.12 A3,3 0 1 1 10.12,5.88 Z" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
             <MenuFlyoutItem Text="Print" Tag="Print" Click="PrintMenuItem_Click">
@@ -244,6 +245,15 @@
                                         <TextBlock Text="Total length" Style="{StaticResource CaptionTextBlockStyle}"
                                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                         <TextBlock x:Name="JumpBackLengthText" Style="{StaticResource BodyTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <!-- Only once its copyright has been set. -->
+                                    <Border x:Name="JumpBackCopyrightDivider" Width="1" Margin="0,3"
+                                            Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <StackPanel x:Name="JumpBackCopyrightPanel">
+                                        <TextBlock Text="Copyright" Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        <TextBlock x:Name="JumpBackCopyrightText" Style="{StaticResource BodyTextBlockStyle}"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
                                 </StackPanel>
@@ -402,7 +412,7 @@
 
                 <!-- Details view: a table like a project page's details view. The header and the rows have the same
                      columns (keep them in step; the fixed widths keep them lined up): an icon, Title, Created, Last
-                     opened, Pieces, Pages, and the "..." button. Each column's gap is on its right, so a column that
+                     opened, Pieces, Pages, Copyright, and the "..." button. Each column's gap is on its right, so a column that
                      doesn't fit (ArrangeColumns: Columns) takes no room at all. Clicking a row (or Enter on it) goes to
                      that project's page. -->
                 <Border x:Name="DetailsViewPanel"
@@ -419,6 +429,7 @@
                                 <ColumnDefinition Width="{x:Bind Columns.LastOpenedWidth, Mode=OneWay}" />
                                 <ColumnDefinition Width="{x:Bind Columns.PiecesWidth, Mode=OneWay}" />
                                 <ColumnDefinition Width="{x:Bind Columns.PagesWidth, Mode=OneWay}" />
+                                <ColumnDefinition Width="{x:Bind Columns.CopyrightWidth, Mode=OneWay}" />
                                 <ColumnDefinition Width="40" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="1" Style="{StaticResource ProjectHeaderTextStyle}" Text="Title" />
@@ -426,6 +437,7 @@
                             <TextBlock Grid.Column="3" Style="{StaticResource ProjectHeaderTextStyle}" Text="Last opened" Visibility="{x:Bind Columns.LastOpenedVisibility, Mode=OneWay}" />
                             <TextBlock Grid.Column="4" Style="{StaticResource ProjectHeaderTextStyle}" Text="Pieces" Visibility="{x:Bind Columns.PiecesVisibility, Mode=OneWay}" />
                             <TextBlock Grid.Column="5" Style="{StaticResource ProjectHeaderTextStyle}" Text="Pages" Visibility="{x:Bind Columns.PagesVisibility, Mode=OneWay}" />
+                            <TextBlock Grid.Column="6" Style="{StaticResource ProjectHeaderTextStyle}" Text="Copyright" Visibility="{x:Bind Columns.CopyrightVisibility, Mode=OneWay}" />
                         </Grid>
 
                         <!-- Rows to click, not to select. It doesn't scroll by itself: the page does. No animations, so
@@ -456,6 +468,7 @@
                                             <ColumnDefinition Width="{x:Bind Columns.LastOpenedWidth, Mode=OneWay}" />
                                             <ColumnDefinition Width="{x:Bind Columns.PiecesWidth, Mode=OneWay}" />
                                             <ColumnDefinition Width="{x:Bind Columns.PagesWidth, Mode=OneWay}" />
+                                            <ColumnDefinition Width="{x:Bind Columns.CopyrightWidth, Mode=OneWay}" />
                                             <ColumnDefinition Width="40" />
                                         </Grid.ColumnDefinitions>
 
@@ -494,8 +507,11 @@
                                                    Visibility="{x:Bind Columns.PiecesVisibility, Mode=OneWay}" />
                                         <TextBlock Grid.Column="5" Style="{StaticResource ProjectCellTextStyle}" Text="{x:Bind PagesText, Mode=OneWay}"
                                                    Visibility="{x:Bind Columns.PagesVisibility, Mode=OneWay}" />
+                                        <!-- (Empty for Not set.) -->
+                                        <TextBlock Grid.Column="6" Style="{StaticResource ProjectCellTextStyle}" Text="{x:Bind CopyrightText}"
+                                                   Visibility="{x:Bind Columns.CopyrightVisibility, Mode=OneWay}" />
 
-                                        <Button Grid.Column="6" VerticalAlignment="Center" Flyout="{StaticResource ProjectMenuFlyout}"
+                                        <Button Grid.Column="7" VerticalAlignment="Center" Flyout="{StaticResource ProjectMenuFlyout}"
                                                 AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
                                             <FontIcon Glyph="&#xE712;" FontSize="16" />
                                         </Button>
