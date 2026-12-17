@@ -970,7 +970,7 @@ namespace Sheet_Music_App
 
             if (MainWindow.Current is MainWindow window)
             {
-                // Lists the projects that are left and goes to Home (or New Project, if none are).
+                // Lists the projects that are left and goes to Home.
                 await window.PopulateProjectNavItemsAsync();
                 window.RemoveProjectFromHistory(project.Id.ToString());
             }

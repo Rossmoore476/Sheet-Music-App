@@ -745,8 +745,8 @@ namespace Sheet_Music_App
 
             if (MainWindow.Current is MainWindow window)
             {
-                // The navigation's list of projects. With none left, that goes on to New Project, as on a project's page.
-                await window.PopulateProjectNavItemsAsync(suppressNavigation: _allProjects.Count > 1);
+                // The navigation's list of projects. (Home stays, even with none left: it lists them itself, below.)
+                await window.PopulateProjectNavItemsAsync(suppressNavigation: true);
                 window.RemoveProjectFromHistory(row.Id.ToString());
             }
             if (Frame?.Content == this) await LoadProjectsAsync();

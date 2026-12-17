@@ -388,17 +388,6 @@ namespace Sheet_Music_App
             ArrangeProjectNavItems();
             _ = CountNavPagesAsync(_navProjects);
 
-            if (_navProjects.Count == 0)
-            {
-                if (!suppressNavigation)
-                {
-                    nvSample.SelectedItem = NewProjectNavItem;
-                    ContentFrame.Navigate(typeof(ProjectDetailsPage), ProjectDetailsPage.NewProjectParameter);
-                    SetWindowTitle("New Project - Sheet Music App");
-                }
-                return;
-            }
-
             // If caller suppressed navigation (refresh only), select the showing page's item again (a project's
             // item has just been replaced)
             if (suppressNavigation)
@@ -407,7 +396,7 @@ namespace Sheet_Music_App
             }
             else
             {
-                // Choose Home as initial page
+                // Home, projects or not: with none, it welcomes the user and offers New project and Import project.
                 nvSample.SelectedItem = HomeNavItem;
                 ContentFrame.Navigate(typeof(HomePage));
                 SetWindowTitle("Home - Sheet Music App");
@@ -420,14 +409,13 @@ namespace Sheet_Music_App
         /// <summary>
         /// Which items show. Down the side: Home, the Projects header (its projects under it) and New Project. Along
         /// the top: Home, All Projects and New Project, but only Home on Home (which lists the projects itself). With
-        /// no projects, New Project alone. (Settings always, last.)
+        /// no projects, no Projects header or All Projects. (Home always, first; Settings always, last.)
         /// </summary>
         private void UpdateNavItemsShown()
         {
             bool any = _navProjects.Count > 0;
             bool top = IsNavAlongTop;
             bool onHome = _shownPageType == typeof(HomePage);
-            HomeNavItem.Visibility = Shown(any);
             ProjectsHeader.Visibility = Shown(any && !top);
             AllProjectsNavItem.Visibility = Shown(any && top && !onHome);
             NewProjectNavItem.Visibility = Shown(!(top && onHome));
