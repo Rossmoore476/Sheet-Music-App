@@ -5,10 +5,16 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading.Tasks;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Sheet_Music_App.Models;
 using Sheet_Music_App.Storage;
 
@@ -37,9 +43,10 @@ namespace Sheet_Music_App
     }
 
     /// <summary>
-    /// Home: the projects, filtered and sorted as chosen (at first all of them, the most recently opened first), in a
-    /// table like a project page's details view (Title, Created, Last opened, Pieces, Pages) or as cards like Windows
-    /// Settings' app cards. Clicking one goes to that project's page.
+    /// Home: a welcome (with New project and Import project), Jump back in, then the projects, filtered and sorted as
+    /// chosen (at first all of them, the most recently opened first), in a table like a project page's details view
+    /// (Title, Created, Last opened, Pieces, Pages) or as cards like Windows Settings' app cards. Clicking one goes to
+    /// that project's page.
     /// </summary>
     public sealed partial class HomePage : Page
     {
@@ -52,6 +59,13 @@ namespace Sheet_Music_App
         private LocalFolderStorage? _storage;
         // Counts the loads, so one that finishes after a later one started doesn't replace its rows.
         private int _loadVersion;
+        // Jump back in's project, and what its preview shows (so a reload that changes nothing doesn't render it again).
+        private HomeProjectRow? _jumpBackRow;
+        private string? _jumpBackPreviewKey;
+        // Whether there are no projects yet (the welcome says so), and the welcome card's shadow.
+        private bool _noProjects;
+        private DropShadow? _welcomeShadow;
+        private SpriteVisual? _welcomeShadowSprite;
 
         // AppSettings.HomeView for card view (anything else is details view).
         private const string CardsHomeView = "Cards";
@@ -66,6 +80,7 @@ namespace Sheet_Music_App
         public HomePage()
         {
             InitializeComponent();
+            SetUpWelcome();
             ProjectsListView.ItemsSource = _projects;
             ProjectsGridView.ItemsSource = _projects;
             ShowHomeView(cards: AppSettings.Current.HomeView == CardsHomeView);
@@ -362,6 +377,7 @@ namespace Sheet_Music_App
             // (Changed here, or by Reset: the navigation pane follows it too.)
             ProjectListOptions.Changed -= ProjectListOptions_Changed;
             ProjectListOptions.Changed += ProjectListOptions_Changed;
+            ApplyWelcomeTheme();
             await LoadProjectsAsync();
         }
 
@@ -390,18 +406,127 @@ namespace Sheet_Music_App
             UpdateColumns();
             _loaded = true;
             ShowProjects();
+            ShowJumpBack(projects);
 
             // Pages of PDFs not counted yet (projects saved before counts were kept) are counted now.
             foreach (var row in _allProjects) _ = CountPagesAsync(row, version);
         }
 
-        /// <summary>Counts a project's pages not counted yet, then (sorted by length) puts it in its place.</summary>
+        /// <summary>
+        /// Counts a project's pages not counted yet, then (sorted by length) puts it in its place, and if it's Jump back
+        /// in's, says its length there.
+        /// </summary>
         private async Task CountPagesAsync(HomeProjectRow row, int version)
         {
-            if (await row.CountPagesAsync() && version == _loadVersion && SortColumn == HomeColumn.Pages)
+            if (!await row.CountPagesAsync() || version != _loadVersion) return;
+            if (row == _jumpBackRow) JumpBackLengthText.Text = row.LengthText;
+            if (SortColumn == HomeColumn.Pages) ShowProjects();
+        }
+
+        /// <summary>
+        /// Jump back in: the project opened last, or if none has been opened, the newest (hidden while there are no
+        /// projects). Its preview is its top piece's: the first that opening it shows (not hidden, with a PDF), or if
+        /// none is, its first.
+        /// </summary>
+        private void ShowJumpBack(List<(Project Project, string Folder)> projects)
+        {
+            _noProjects = projects.Count == 0;
+            ShowWelcome();
+            if (projects.Count == 0)
             {
-                ShowProjects();
+                _jumpBackRow = null;
+                JumpBackPanel.Visibility = Visibility.Collapsed;
+                return;
             }
+            // (The rows were made from the projects in order, so the same index finds its row.)
+            var anyOpened = projects.Any(p => p.Project.LastOpened != null);
+            var index = Enumerable.Range(0, projects.Count).MaxBy(i =>
+                anyOpened ? projects[i].Project.LastOpened ?? DateTime.MinValue : projects[i].Project.Created);
+            var (project, folder) = projects[index];
+            var row = _jumpBackRow = _allProjects[index];
+
+            JumpBackNameText.Text = row.Name;
+            JumpBackCreatedText.Text = row.CreatedText;
+            JumpBackOpenedText.Text = row.LastOpenedText;
+            JumpBackPiecesText.Text = row.PiecesText;
+            JumpBackLengthText.Text = row.LengthText;
+            JumpBackOpenButton.IsEnabled = row.HasMusicToShow;
+            JumpBackPanel.Visibility = Visibility.Visible;
+
+            var piece = project.Pieces.FirstOrDefault(p => !p.IsHidden && p.Pdfs?.Count > 0) ?? project.Pieces.FirstOrDefault();
+            JumpBackPieceText.Text = piece == null ? "No pieces yet" : PieceCaption(piece);
+            var pdf = piece?.Pdfs?.FirstOrDefault();
+            _ = ShowJumpBackPreviewAsync(pdf == null ? null : Path.Combine(folder, "pdfs", pdf.FileName), pdf?.PageRange, pdf?.PreviewTop ?? 0);
+            ArrangeJumpBack();
+        }
+
+        /// <summary>
+        /// A piece's title and composer ("Festive Overture, by D. Shostakovich"), or just its title. (One without a title
+        /// is an "Untitled piece", as on the project's page.)
+        /// </summary>
+        private static string PieceCaption(Piece piece)
+        {
+            var title = string.IsNullOrWhiteSpace(piece.Title) ? "Untitled piece" : piece.Title.Trim();
+            return string.IsNullOrWhiteSpace(piece.Composer) ? title : $"{title}, by {piece.Composer.Trim()}";
+        }
+
+        /// <summary>
+        /// Jump back in's preview: the top of the PDF's first page shown, from where its preview starts down, as its card
+        /// on the project's page shows it. The music note while it's rendered, and if there's no PDF or it can't be read.
+        /// </summary>
+        private async Task ShowJumpBackPreviewAsync(string? pdfPath, string? pageRange, double previewTop)
+        {
+            var written = pdfPath != null && File.Exists(pdfPath) ? File.GetLastWriteTimeUtc(pdfPath).Ticks : 0;
+            var key = pdfPath == null ? null : $"{pdfPath}|{pageRange}|{previewTop}|{written}";
+            if (key == _jumpBackPreviewKey) return;
+            _jumpBackPreviewKey = key;
+            JumpBackPlaceholder.Visibility = Visibility.Visible;
+            JumpBackPreviewBrush.ImageSource = null;
+            if (pdfPath == null) return;
+
+            // Given to the brush first, then rendered into, as the project view does with its pages.
+            var bitmap = new BitmapImage();
+            JumpBackPreviewBrush.ImageSource = bitmap;
+            var (rendered, _, _) = await ProjectDetailsPage.RenderFirstShownPageIntoAsync(bitmap, pdfPath, pageRange, previewTop);
+            if (JumpBackPreviewBrush.ImageSource != bitmap) return; // (another project's, or a changed PDF's, has replaced it)
+            if (rendered) JumpBackPlaceholder.Visibility = Visibility.Collapsed;
+            else JumpBackPreviewBrush.ImageSource = null;
+        }
+
+        private void JumpBackCard_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (e.NewSize.Width != e.PreviousSize.Width) ArrangeJumpBack();
+        }
+
+        /// <summary>
+        /// Jump back in's preview: beside the name, details and buttons if they fit next to it, and if not, left out.
+        /// </summary>
+        private void ArrangeJumpBack()
+        {
+            var width = JumpBackCard.ActualWidth;
+            if (width <= 0) return;
+            const double Gap = 24;
+            var any = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+            JumpBackDetails.Measure(any);
+            JumpBackButtons.Measure(any);
+            var infoWidth = Math.Max(JumpBackDetails.DesiredSize.Width, JumpBackButtons.DesiredSize.Width);
+            var room = width - JumpBackCard.Padding.Left - JumpBackCard.Padding.Right
+                - JumpBackCard.BorderThickness.Left - JumpBackCard.BorderThickness.Right;
+            bool fits = room - Gap - JumpBackPreview.Width >= infoWidth;
+            JumpBackPreview.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
+            JumpBackCard.ColumnSpacing = fits ? Gap : 0;
+        }
+
+        /// <summary>Jump back in's Open project: its music, as its page's Open project shows it.</summary>
+        private void JumpBackOpenButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_jumpBackRow is HomeProjectRow row) MainWindow.Current?.ShowProjectFullscreen(row.Id.ToString());
+        }
+
+        /// <summary>Jump back in's More details: its page.</summary>
+        private void JumpBackDetailsButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_jumpBackRow is HomeProjectRow row) Frame?.Navigate(typeof(ProjectDetailsPage), row.Id.ToString());
         }
 
         /// <summary>A row or card clicked (or Enter on it): that project's page.</summary>
@@ -412,6 +537,124 @@ namespace Sheet_Music_App
                 Frame?.Navigate(typeof(ProjectDetailsPage), row.Id.ToString());
             }
         }
+
+        #region Welcome
+
+        /// <summary>The welcome card's shadow, and its first words (the name is filled in when Windows has said it).</summary>
+        private void SetUpWelcome()
+        {
+            var compositor = ElementCompositionPreview.GetElementVisual(WelcomeActionsShadow).Compositor;
+            _welcomeShadow = compositor.CreateDropShadow();
+            _welcomeShadow.BlurRadius = 24;
+            _welcomeShadow.Offset = new Vector3(0, 8, 0);
+            _welcomeShadowSprite = compositor.CreateSpriteVisual();
+            _welcomeShadowSprite.Shadow = _welcomeShadow;
+            ElementCompositionPreview.SetElementChildVisual(WelcomeActionsShadow, _welcomeShadowSprite);
+
+            ActualThemeChanged += (_, _) => ApplyWelcomeTheme();
+            ApplyWelcomeTheme();
+            ShowWelcome();
+            if (!s_firstName.IsCompleted) _ = ShowWelcomeWhenNamedAsync();
+        }
+
+        private async Task ShowWelcomeWhenNamedAsync()
+        {
+            await s_firstName;
+            ShowWelcome();
+        }
+
+        /// <summary>
+        /// "Welcome back, Alex", or with no projects yet "Welcome, Alex" (just "Welcome back" or "Welcome" without a
+        /// name), and what to do next.
+        /// </summary>
+        private void ShowWelcome()
+        {
+            var name = s_firstName.IsCompletedSuccessfully ? s_firstName.Result : null;
+            WelcomeText.Text = (_noProjects ? "Welcome" : "Welcome back") + (name == null ? string.Empty : ", " + name);
+            WelcomeSubtitleText.Text = _noProjects
+                ? "Make your first project, or import one."
+                : "Pick up where you left off, or start something new.";
+            ArrangeWelcome();
+        }
+
+        /// <summary>
+        /// The welcome's colours, which go with its picture (ScoreDeskArt follows the theme itself). In high contrast, no
+        /// picture, no shadow, and the theme's own text colours.
+        /// </summary>
+        private void ApplyWelcomeTheme()
+        {
+            var highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+            BannerArt.Visibility = highContrast ? Visibility.Collapsed : Visibility.Visible;
+            WelcomeBanner.MinHeight = highContrast ? 0 : 220;
+            if (highContrast)
+            {
+                WelcomeText.ClearValue(TextBlock.ForegroundProperty);
+                WelcomeSubtitleText.ClearValue(TextBlock.ForegroundProperty);
+                if (_welcomeShadow != null) _welcomeShadow.Opacity = 0;
+                return;
+            }
+            var dark = ActualTheme == ElementTheme.Dark;
+            var (heading, subtitle) = ScoreDeskArt.TextColors(dark);
+            WelcomeText.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(heading);
+            WelcomeSubtitleText.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(subtitle);
+            if (_welcomeShadow != null)
+            {
+                _welcomeShadow.Color = dark ? Windows.UI.Color.FromArgb(255, 0, 0, 0) : Windows.UI.Color.FromArgb(255, 70, 55, 30);
+                _welcomeShadow.Opacity = dark ? 0.45f : 0.14f;
+            }
+        }
+
+        private void WelcomeBanner_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (e.NewSize.Width != e.PreviousSize.Width) ArrangeWelcome();
+        }
+
+        /// <summary>The welcome's picture, fitted beside its text as the text is on one line (see ScoreDeskArt.FitBeside).</summary>
+        private void ArrangeWelcome()
+        {
+            if (WelcomeBanner.ActualWidth <= 0) return;
+            WelcomeTextPanel.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            BannerArt.FitBeside(WelcomeTextPanel.DesiredSize.Width - WelcomeTextPanel.Padding.Right);
+        }
+
+        private void WelcomeActionsShadow_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (_welcomeShadowSprite != null) _welcomeShadowSprite.Size = new Vector2((float)e.NewSize.Width, (float)e.NewSize.Height);
+        }
+
+        // The user's first name, as Windows has it for their account. Asked for once, off the UI thread (for an account in
+        // an organisation, Windows may have to ask its server).
+        private static readonly Task<string?> s_firstName = Task.Run(FirstName);
+
+        /// <summary>
+        /// The first word of the account's display name ("Alex" from "Alex Smith", or from "Smith, Alex"), or null if
+        /// Windows doesn't have one.
+        /// </summary>
+        private static string? FirstName()
+        {
+            try
+            {
+                var buffer = new StringBuilder(256);
+                var size = (uint)buffer.Capacity;
+                if (!GetUserNameEx(NameDisplay, buffer, ref size)) return null;
+                var name = buffer.ToString().Trim();
+                var comma = name.IndexOf(',');
+                if (comma >= 0) name = name[(comma + 1)..].Trim();
+                return name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Couldn't get the account's name: {ex.Message}");
+                return null;
+            }
+        }
+
+        private const int NameDisplay = 3;
+
+        [DllImport("secur32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetUserNameExW", SetLastError = true)]
+        private static extern bool GetUserNameEx(int nameFormat, StringBuilder name, ref uint size);
+
+        #endregion
 
         private void NewProjectButton_Click(object sender, RoutedEventArgs e)
         {
@@ -649,6 +892,9 @@ namespace Sheet_Music_App
         public string PiecesText { get; }
         /// <summary>How many pages opening it shows ("…" while they're being counted).</summary>
         public string PagesText => IsCounting ? "…" : PageCount.ToString();
+        /// <summary>How many pages opening it shows, as its page's Total length says it ("23 pages", "Counting…").</summary>
+        public string LengthText =>
+            IsCounting ? "Counting…" : PageCount == 0 ? "No pages" : PageCount == 1 ? "1 page" : $"{PageCount} pages";
 
         /// <summary>
         /// Its card's second line: how many pages it shows and when it was last opened ("17 pages  |  Opened today"), as

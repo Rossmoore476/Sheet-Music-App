@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
@@ -11,6 +12,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
@@ -140,8 +142,10 @@ namespace Sheet_Music_App
 
             // Still the page under the overlay (not left for another, which loads itself), it may be out of date: opening
             // the project records when it was opened (which the project page shows), and its File menu can add pieces.
+            // And as it shows without being navigated to, it comes in as a page navigated to does.
             if (ReferenceEquals(ContentFrame.Content, pageUnder))
             {
+                if (pageUnder is UIElement shown) PlayPageEntrance(shown);
                 switch (pageUnder)
                 {
                     case ProjectDetailsPage details:
@@ -159,6 +163,34 @@ namespace Sheet_Music_App
             // The projects in their places again: opening one records when it was opened (which they may be sorted by),
             // and its File menu can add pieces.
             _ = PopulateProjectNavItemsAsync(suppressNavigation: true);
+        }
+
+        /// <summary>
+        /// The frame's entrance for a page navigated to, played on one that shows without being navigated to (the page
+        /// under an open project, when it closes): it rises from 140 lower, slowing to a stop, as it fades in. Measured
+        /// off the frame's own (NavigationThemeTransition's default, EntranceNavigationTransitionInfo): Fluent's
+        /// decelerate curve over 300ms, and the fade over the first 83. Not when Windows' animation effects are off, as
+        /// the frame's isn't.
+        /// </summary>
+        private static void PlayPageEntrance(UIElement page)
+        {
+            if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
+            var compositor = ElementCompositionPreview.GetElementVisual(page).Compositor;
+
+            var rise = compositor.CreateVector3KeyFrameAnimation();
+            rise.Target = "Translation";
+            rise.InsertKeyFrame(0, new Vector3(0, 140, 0));
+            rise.InsertKeyFrame(1, Vector3.Zero, compositor.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1)));
+            rise.Duration = TimeSpan.FromMilliseconds(300);
+
+            var fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.Target = "Opacity";
+            fade.InsertKeyFrame(0, 0);
+            fade.InsertKeyFrame(1, 1, compositor.CreateLinearEasingFunction());
+            fade.Duration = TimeSpan.FromMilliseconds(83);
+
+            page.StartAnimation(rise);
+            page.StartAnimation(fade);
         }
 
         /// <summary>

@@ -422,14 +422,27 @@ namespace Sheet_Music_App
         private static async Task<(ImageSource? Image, int PageCount, Windows.Foundation.Size PageSize)> RenderFirstShownPageAsync(
             string pdfPath, string? pageRange, double previewTop = 0)
         {
-            if (!File.Exists(pdfPath)) return (null, 0, default);
+            var bitmap = new BitmapImage();
+            var (rendered, pageCount, size) = await RenderFirstShownPageIntoAsync(bitmap, pdfPath, pageRange, previewTop);
+            return (rendered ? bitmap : null, pageCount, size);
+        }
+
+        /// <summary>
+        /// As <see cref="RenderFirstShownPageAsync"/>, into a bitmap given (Home's Jump back in gives it one already
+        /// shown, so XAML decodes it at the size it's shown). Whether it was rendered, how many pages the PDF has (0 if
+        /// it can't be read), and the page's size.
+        /// </summary>
+        internal static async Task<(bool Rendered, int PageCount, Windows.Foundation.Size PageSize)> RenderFirstShownPageIntoAsync(
+            BitmapImage bitmap, string pdfPath, string? pageRange, double previewTop = 0)
+        {
+            if (!File.Exists(pdfPath)) return (false, 0, default);
             int pageCount = 0;
             try
             {
                 var file = await StorageFile.GetFileFromPathAsync(pdfPath);
                 var pdf = await WinPdf.PdfDocument.LoadFromFileAsync(file);
                 pageCount = (int)pdf.PageCount;
-                if (pageCount == 0) return (null, 0, default);
+                if (pageCount == 0) return (false, 0, default);
 
                 using var page = pdf.GetPage((uint)PageRanges.PageIndexesToShow(pageRange, pageCount)[0]);
                 var size = page.Size;
@@ -444,14 +457,13 @@ namespace Sheet_Music_App
                 await page.RenderToStreamAsync(stream, options);
                 stream.Seek(0);
 
-                var bitmap = new BitmapImage();
                 await bitmap.SetSourceAsync(stream);
-                return (bitmap, pageCount, size);
+                return (true, pageCount, size);
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"Couldn't render a page of {pdfPath}: {ex}");
-                return (null, pageCount, default);
+                return (false, pageCount, default);
             }
         }
 

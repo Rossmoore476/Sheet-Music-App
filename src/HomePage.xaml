@@ -125,8 +125,8 @@
         </MenuFlyout>
     </Page.Resources>
 
-    <!-- Laid out like a project's page and Settings: it scrolls, has the same margins and title, and its content stops
-         growing at 1040 wide. -->
+    <!-- Laid out like a project's page and Settings: it scrolls, has the same margins, and its content stops growing at
+         1040 wide. (Its welcome banner stands in for their title.) -->
     <ScrollViewer>
         <Grid Padding="36,24,36,36">
             <Grid.ColumnDefinitions>
@@ -134,8 +134,161 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel>
-                <!-- 6 down, so it lines up with a project's name (text in a box, 6 in from the top). -->
-                <TextBlock Text="Home" FontSize="28" FontWeight="SemiBold" Margin="0,6,0,0" />
+                <!-- Welcome: a banner with the user's first name (or none, if Windows doesn't say it), over a picture of
+                     score pages on a desk (ScoreDeskArt: pages of Holst's The Planets). Under its bottom edge, a card
+                     with New project and Import project, a size up from the usual, for touch. The banner grows with its
+                     text (at larger text sizes); its text wraps when the page is narrow, when the picture is smaller or
+                     left out (ArrangeWelcome). In high contrast, no picture: just the text and the card
+                     (ApplyWelcomeTheme). -->
+                <StackPanel x:Name="WelcomePanel" Margin="0,0,0,8">
+                    <Grid x:Name="WelcomeBanner" MinHeight="220" SizeChanged="WelcomeBanner_SizeChanged">
+                        <local:ScoreDeskArt x:Name="BannerArt" />
+                        <!-- (The bottom padding keeps the subtitle clear of the card.) -->
+                        <StackPanel x:Name="WelcomeTextPanel" Padding="40,44,24,64" Spacing="8"
+                                    HorizontalAlignment="Left" VerticalAlignment="Top">
+                            <TextBlock x:Name="WelcomeText" Text="Welcome back" Style="{StaticResource TitleLargeTextBlockStyle}"
+                                       TextWrapping="WrapWholeWords" AutomationProperties.HeadingLevel="Level1" />
+                            <TextBlock x:Name="WelcomeSubtitleText" Text="Pick up where you left off, or start something new."
+                                       FontSize="15" LineHeight="22" TextWrapping="WrapWholeWords" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- The card, over the banner's bottom edge, with a soft shadow (drawn in WelcomeActionsShadow). Solid,
+                         so the picture doesn't show through. (A button only takes its accessible name from plain-text
+                         content, so these give it.) -->
+                    <Grid HorizontalAlignment="Left" Margin="28,-36,0,0">
+                        <Canvas x:Name="WelcomeActionsShadow" SizeChanged="WelcomeActionsShadow_SizeChanged" />
+                        <Border Padding="10" CornerRadius="{StaticResource OverlayCornerRadius}" BorderThickness="1"
+                                Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Style="{StaticResource AccentButtonStyle}" MinHeight="44" Padding="18,0"
+                                        Click="NewProjectButton_Click" AutomationProperties.Name="New project">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <FontIcon Glyph="&#xE710;" FontSize="16" />
+                                        <TextBlock Text="New project" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Button>
+                                <!-- Adds a project from a project file (Export project, on a project's page, makes them). -->
+                                <Button MinHeight="44" Padding="18,0" Click="ImportProjectButton_Click"
+                                        AutomationProperties.Name="Import project">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <FontIcon Glyph="&#xE8B5;" FontSize="16" />
+                                        <TextBlock Text="Import project" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Jump back in: the project opened last (or, if none has been opened, the newest), with when it was
+                     made and last opened, how many pieces and pages it has (as its page says them), the top of its top
+                     piece's first page, and buttons to open it or go to its page. Hidden while there are no projects.
+                     When the card is too narrow for the preview beside the rest, the preview is left out
+                     (JumpBackCard_SizeChanged). The same padding all round, so the preview is as far from the card's
+                     top as from its side. -->
+                <StackPanel x:Name="JumpBackPanel" Visibility="Collapsed" Margin="0,20,0,8" Spacing="12">
+                    <TextBlock Text="Jump back in" Style="{StaticResource SubtitleTextBlockStyle}"
+                               AutomationProperties.HeadingLevel="Level2" />
+                    <Grid x:Name="JumpBackCard" Padding="20" ColumnSpacing="24"
+                          CornerRadius="{StaticResource OverlayCornerRadius}" BorderThickness="1"
+                          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                          SizeChanged="JumpBackCard_SizeChanged">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- The name, the details, and (at the bottom) the buttons. -->
+                        <Grid x:Name="JumpBackInfo" RowSpacing="20">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Spacing="4">
+                                <TextBlock x:Name="JumpBackNameText" FontSize="22" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+
+                                <!-- As on the project's page: small labels over the values, with soft lines between. -->
+                                <StackPanel x:Name="JumpBackDetails" Orientation="Horizontal" Spacing="16" Margin="0,8,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Created" Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        <TextBlock x:Name="JumpBackCreatedText" Style="{StaticResource BodyTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Border Width="1" Margin="0,3" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <StackPanel>
+                                        <TextBlock Text="Last opened" Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        <TextBlock x:Name="JumpBackOpenedText" Style="{StaticResource BodyTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Border Width="1" Margin="0,3" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <StackPanel>
+                                        <TextBlock Text="Pieces" Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        <TextBlock x:Name="JumpBackPiecesText" Style="{StaticResource BodyTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Border Width="1" Margin="0,3" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <StackPanel>
+                                        <TextBlock Text="Total length" Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        <TextBlock x:Name="JumpBackLengthText" Style="{StaticResource BodyTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Open project shows its music, as its page's does (greyed out when there's none to show);
+                                 More details goes to its page. A size up from the usual, for touch. -->
+                            <StackPanel x:Name="JumpBackButtons" Grid.Row="1" Orientation="Horizontal" Spacing="8"
+                                        VerticalAlignment="Bottom">
+                                <Button x:Name="JumpBackOpenButton" Style="{StaticResource AccentButtonStyle}"
+                                        MinHeight="40" Padding="16,0" Click="JumpBackOpenButton_Click"
+                                        AutomationProperties.Name="Open project">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE8E5;" FontSize="16" />
+                                        <TextBlock Text="Open project" />
+                                    </StackPanel>
+                                </Button>
+                                <Button MinHeight="40" Padding="16,0" Click="JumpBackDetailsButton_Click"
+                                        AutomationProperties.Name="More details">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE946;" FontSize="16" />
+                                        <TextBlock Text="More details" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- The top piece's preview, as its card on the project's page shows it (the same size and part
+                             of the page, on white whatever the theme), with its title and composer under it ("Festive
+                             Overture, by D. Shostakovich"). A music note
+                             until it's rendered, or if the piece has no PDF. -->
+                        <StackPanel x:Name="JumpBackPreview" Grid.Column="1" Spacing="6" Width="320">
+                            <Grid Height="132" CornerRadius="{StaticResource ControlCornerRadius}" BorderThickness="1"
+                                  Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+                                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                <Grid x:Name="JumpBackPlaceholder" CornerRadius="3">
+                                    <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                                    <FontIcon Glyph="&#xEC4F;" FontSize="28" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                </Grid>
+                                <Border CornerRadius="3">
+                                    <Border.Background>
+                                        <ImageBrush x:Name="JumpBackPreviewBrush" Stretch="UniformToFill" AlignmentY="Top" />
+                                    </Border.Background>
+                                </Border>
+                            </Grid>
+                            <TextBlock x:Name="JumpBackPieceText" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
 
                 <!-- Over the projects: the search box on the left, the view switcher on the right, and under them
                      Filter by and Sort by. The search box takes the room it's given up to its column's MaxWidth (its
@@ -433,23 +586,6 @@
                 <TextBlock x:Name="NoProjectCardsText" Visibility="Collapsed"
                            Text="No projects yet. Make one with New project."
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                <!-- Under the projects. (A button only takes its accessible name from plain-text content, so these give it.) -->
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,16,0,0">
-                    <Button Click="NewProjectButton_Click" AutomationProperties.Name="New project">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="&#xE710;" FontSize="16" />
-                            <TextBlock Text="New project" />
-                        </StackPanel>
-                    </Button>
-                    <!-- Adds a project from a project file (Export project, on a project's page, makes them). -->
-                    <Button Click="ImportProjectButton_Click" AutomationProperties.Name="Import project">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="&#xE8B5;" FontSize="16" />
-                            <TextBlock Text="Import project" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
             </StackPanel>
         </Grid>
     </ScrollViewer>

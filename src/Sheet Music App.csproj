@@ -29,6 +29,10 @@
     <Content Include="Assets\Square44x44Logo.targetsize-24_altform-unplated.png" />
     <Content Include="Assets\StoreLogo.png" />
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
+    <!-- Pages of Holst's The Planets (public domain) for Home's welcome picture (ScoreDeskArt). -->
+    <Content Include="Assets\Welcome\HolstPlanets-p75.png" />
+    <Content Include="Assets\Welcome\HolstPlanets-p77.png" />
+    <Content Include="Assets\Welcome\HolstPlanets-p78.png" />
   </ItemGroup>
 
   <ItemGroup>
