@@ -6,7 +6,7 @@
              <Button.Resources>
                  <ResourceDictionary Source="ms-appx:///SubtleButtonResources.xaml" />
              </Button.Resources>
-     All three themes are given, so the colours follow the app's theme when it's switched while running. -->
+     All three themes are given, so the colors follow the app's theme when it's switched while running. -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
@@ -29,7 +29,7 @@
             <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
             <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="TextFillColorSecondaryBrush" />
         </ResourceDictionary>
-        <!-- High contrast: the system's highlight colours. -->
+        <!-- High contrast: the system's highlight colors. -->
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />

@@ -80,7 +80,7 @@ namespace Sheet_Music_App.Storage
             if (!File.Exists(projectFile)) return null;
 
             using var fs = File.OpenRead(projectFile);
-            var project = await JsonSerializer.DeserializeAsync<Project>(fs, cancellationToken: ct).ConfigureAwait(false);
+            var project = await JsonSerializer.DeserializeAsync(fs, AppJsonContext.Default.Project, ct).ConfigureAwait(false);
             return project;
         }
 
@@ -112,7 +112,7 @@ namespace Sheet_Music_App.Storage
                 try
                 {
                     using var fs = File.OpenRead(projectFile);
-                    var proj = await JsonSerializer.DeserializeAsync<Project>(fs, cancellationToken: ct).ConfigureAwait(false);
+                    var proj = await JsonSerializer.DeserializeAsync(fs, AppJsonContext.Default.Project, ct).ConfigureAwait(false);
                     if (proj != null) result.Add((proj, dir));
                 }
                 catch
@@ -185,7 +185,7 @@ namespace Sheet_Music_App.Storage
                 try
                 {
                     using var fs = File.OpenRead(projectFile);
-                    var proj = JsonSerializer.Deserialize<Project>(fs);
+                    var proj = JsonSerializer.Deserialize(fs, AppJsonContext.Default.Project);
                     if (proj != null && proj.Id == projectId) return dir;
                 }
                 catch
@@ -274,13 +274,12 @@ namespace Sheet_Music_App.Storage
             }
         }
 
-        private static async Task WriteJsonAtomicAsync<T>(string filePath, T value, CancellationToken ct = default)
+        private static async Task WriteJsonAtomicAsync(string filePath, Project value, CancellationToken ct = default)
         {
             var temp = Path.Combine(Path.GetDirectoryName(filePath) ?? Path.GetTempPath(), Path.GetFileName(filePath) + ".tmp");
-            var options = new JsonSerializerOptions { WriteIndented = true };
             using (var fs = File.Create(temp))
             {
-                await JsonSerializer.SerializeAsync(fs, value, options, ct).ConfigureAwait(false);
+                await JsonSerializer.SerializeAsync(fs, value, AppJsonContext.Default.Project, ct).ConfigureAwait(false);
             }
 
             // Replace existing file atomically

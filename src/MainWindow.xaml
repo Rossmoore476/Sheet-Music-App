@@ -17,6 +17,26 @@
 
     <Grid x:Name="RootGrid">
         <Grid.Resources>
+            <!-- Undo and Redo in the title bar: no chrome until hovered, the title bar's height, as Word's. BasedOn the
+                 default style, or a Button loses WinUI's template. -->
+            <Style x:Key="TitleBarCommandButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="Width" Value="36" />
+                <Setter Property="Height" Value="28" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <!-- The open project's name in the title bar, after Undo and Redo: plain text until hovered, as Word shows the
+                 document's name; a click opens its title and description to edit. -->
+            <Style x:Key="TitleBarProjectButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="Height" Value="28" />
+                <Setter Property="Padding" Value="8,0" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
             <!-- The navigation pane's Projects header, with the Filter by and Sort by buttons at the pane's right edge
                  (its own template shows only text, and only as wide as the text). As the standard one: hidden while the
                  pane is closed to icons, and a little less indented at the top. Enabled, so its buttons are. -->
@@ -108,10 +128,109 @@
         <!-- The title bar, drawn by the app (the window's content extends up into the title bar area),
              so the window's Mica shows through it and it follows the app's light/dark theme. Windows
              draws the window buttons over its right end. Hidden while presenting. -->
+        <!-- The app's icon is in the left header rather than the title bar's own icon (which comes after the left header),
+             so that while a project is open, Undo and Redo follow it, as Word's quick access toolbar does. Placed and sized
+             as TitleBar places its icon: 16 square, 16 from the window's edge and 16 before the title. -->
         <TitleBar x:Name="AppTitleBar" Title="Sheet Music App">
-            <TitleBar.IconSource>
-                <ImageIconSource ImageSource="ms-appx:///Assets/Square44x44Logo.targetsize-24_altform-unplated.png" />
-            </TitleBar.IconSource>
+            <!-- Its tall height, while a project is open (UpdateTitleBarHeight): shorter than the TitleBar's own 48, room
+                 enough for Undo, Redo and the project's name (28 tall). -->
+            <TitleBar.Resources>
+                <x:Double x:Key="TitleBarExpandedHeight">40</x:Double>
+            </TitleBar.Resources>
+            <TitleBar.LeftHeader>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="ms-appx:///Assets/Square44x44Logo.targetsize-24_altform-unplated.png"
+                           Width="16" Height="16" Margin="14,0,2,0" VerticalAlignment="Center"
+                           AutomationProperties.AccessibilityView="Raw" />
+                    <StackPanel x:Name="TitleUndoRedoPanel" Orientation="Horizontal" Margin="10,0,0,0" Visibility="Collapsed">
+                        <Button x:Name="TitleUndoButton" Style="{StaticResource TitleBarCommandButtonStyle}"
+                                AutomationProperties.Name="Undo" ToolTipService.ToolTip="Undo (Ctrl+Z)" Click="TitleUndoButton_Click">
+                            <FontIcon Glyph="&#xE7A7;" FontSize="14" />
+                        </Button>
+                        <Button x:Name="TitleRedoButton" Style="{StaticResource TitleBarCommandButtonStyle}"
+                                AutomationProperties.Name="Redo" ToolTipService.ToolTip="Redo (Ctrl+Y)" Click="TitleRedoButton_Click">
+                            <FontIcon Glyph="&#xE7A6;" FontSize="14" />
+                        </Button>
+                    </StackPanel>
+                    <!-- The open project's name (in place of the window's): a click opens its title and description, saved
+                         when the flyout closes (Escape leaves them as they were). Shown by ShowProjectTitle. -->
+                    <Button x:Name="TitleProjectButton"
+                            Style="{StaticResource TitleBarProjectButtonStyle}"
+                            Margin="6,0,0,0"
+                            Visibility="Collapsed"
+                            ToolTipService.ToolTip="The project's title, description and copyright">
+                        <TextBlock x:Name="TitleProjectText" TextTrimming="CharacterEllipsis" MaxWidth="360" />
+                        <Button.Flyout>
+                            <Flyout x:Name="TitleProjectFlyout"
+                                    Placement="BottomEdgeAlignedLeft"
+                                    Opening="TitleProjectFlyout_Opening"
+                                    Closed="TitleProjectFlyout_Closed">
+                                <StackPanel Width="320" Spacing="12" PreviewKeyDown="TitleProjectPanel_PreviewKeyDown">
+                                    <TextBox x:Name="TitleProjectNameBox" Header="Title" />
+                                    <TextBox x:Name="TitleProjectDescriptionBox"
+                                             Header="Description"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             MinHeight="72"
+                                             MaxHeight="160"
+                                             ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                                    <!-- The project's copyright: its level and notes, and Copyright details to change them. -->
+                                    <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Copyright" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <!-- The icon font has no copyright sign, so it's drawn (as on Home's menus). -->
+                                            <PathIcon Width="16" Height="16" VerticalAlignment="Center"
+                                                      Data="M8,0.5 A7.5,7.5 0 1 1 8,15.5 A7.5,7.5 0 1 1 8,0.5 Z M8,1.5 A6.5,6.5 0 1 1 8,14.5 A6.5,6.5 0 1 1 8,1.5 Z M10.83,5.17 A4,4 0 1 0 10.83,10.83 L10.12,10.12 A3,3 0 1 1 10.12,5.88 Z" />
+                                            <TextBlock x:Name="TitleCopyrightLevelText" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="TitleCopyrightDetailsText"
+                                                   TextWrapping="Wrap"
+                                                   MaxLines="4"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Button x:Name="TitleEditCopyrightButton"
+                                            Content="Edit copyright level"
+                                            Click="TitleEditCopyrightButton_Click" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <!-- Whether the project is saved, after its name, as Word shows it: "Saving…" while a change waits to
+                         be saved, then "Saved", or "Last saved at …" once that's a few minutes ago. (ShowSaveState.) -->
+                    <StackPanel x:Name="SaveStatePanel"
+                                Orientation="Horizontal"
+                                Spacing="6"
+                                Margin="4,0,0,0"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                        <StackPanel.Resources>
+                            <!-- A new state ("Saving…" to "Saved", and back): it rises into place as it fades in. -->
+                            <Storyboard x:Name="SaveStateChangeStoryboard">
+                                <DoubleAnimation Storyboard.TargetName="SaveStateText"
+                                                 Storyboard.TargetProperty="Opacity"
+                                                 From="0" To="1" Duration="0:0:0.25" />
+                                <DoubleAnimation Storyboard.TargetName="SaveStateRise"
+                                                 Storyboard.TargetProperty="Y"
+                                                 From="6" To="0" Duration="0:0:0.25">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut" />
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </StackPanel.Resources>
+                        <TextBlock x:Name="SaveStateText"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                            <TextBlock.RenderTransform>
+                                <TranslateTransform x:Name="SaveStateRise" />
+                            </TextBlock.RenderTransform>
+                        </TextBlock>
+                    </StackPanel>
+                </StackPanel>
+            </TitleBar.LeftHeader>
         </TitleBar>
 
         <!-- Auto: a full side pane when the window is wide, icons only when it's medium, and a

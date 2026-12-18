@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Reset, Filter by and Sort by for the projects the navigation lists: beside Projects in the side pane, and in the
-     top bar's All Projects list. Filter by and Sort by open the same choices as Home's, and are in the accent colour
+     top bar's All Projects list. Filter by and Sort by open the same choices as Home's, and are in the accent color
      when they're not the default; Reset shows only then. The lists follow them, as Home does (ProjectListOptions).
      Each menu item's Tag is its HomeFilter or HomeSort. -->
 <UserControl
@@ -9,7 +9,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <UserControl.Resources>
-        <!-- Filter by and Sort by: an icon with no fill until it's hovered, or in the accent colour
+        <!-- Filter by and Sort by: an icon with no fill until it's hovered, or in the accent color
              (ProjectListAccentButtonStyle) when the choice isn't the default. -->
         <Style x:Key="ProjectListButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Width" Value="28" />

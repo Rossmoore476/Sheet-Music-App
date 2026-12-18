@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The colours of a destructive command, a Delete menu item or a new project's Cancel button: red when hovered or
+<!-- The colors of a destructive command, a Delete menu item or a new project's Cancel button: red when hovered or
      pressed. Used as the item's or button's own resources, where its template looks them up first:
          <MenuFlyoutItem.Resources>
              <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
          </MenuFlyoutItem.Resources>
-     All three themes are given, so the colours follow the app's theme when it's switched while running. -->
+     All three themes are given, so the colors follow the app's theme when it's switched while running. -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
@@ -34,7 +34,7 @@
             <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#C42B1C" />
             <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#E6C42B1C" />
         </ResourceDictionary>
-        <!-- High contrast keeps the system's highlight colours. -->
+        <!-- High contrast keeps the system's highlight colors. -->
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />

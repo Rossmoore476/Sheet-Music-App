@@ -715,11 +715,34 @@ namespace Sheet_Music_App
             var card = FindCard((sender as MenuFlyoutItem)?.CommandParameter);
             if (card == null || _project == null) return;
 
-            var dialog = CreateDialog("Delete piece?",
-                Dialogs.Text("Are you sure you want to delete the piece '" + card.DisplayTitle + "'? This cannot be undone."),
-                "Delete", "Cancel", ContentDialogButton.Close);
+            // Its annotations go with it: if it has any, the question says so.
+            var piece = _project.Pieces.FirstOrDefault(p => p.Id == card.Id);
+            string? projectFolder = null;
+            var annotated = false;
+            if (piece != null && _storage != null)
+            {
+                try
+                {
+                    projectFolder = _storage.GetProjectFolderPath(_project);
+                    annotated = piece.Pdfs.Any(pdf => AnnotationStore.AnnotatedPages(projectFolder, pdf.Id).Count > 0);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine("Couldn't look for the piece's annotations: " + ex);
+                }
+            }
+            var question = annotated
+                ? "Are you sure you want to delete the piece '" + card.DisplayTitle + "' and everything drawn on it? This cannot be undone."
+                : "Are you sure you want to delete the piece '" + card.DisplayTitle + "'? This cannot be undone.";
+            var dialog = CreateDialog("Delete piece?", Dialogs.Text(question), "Delete", "Cancel", ContentDialogButton.Close);
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
+            if (piece != null && projectFolder != null)
+            {
+                // (Not if another piece shares a PDF with it, which shouldn't happen.)
+                var otherPdfIds = _project.Pieces.Where(p => p != piece).SelectMany(p => p.Pdfs).Select(p => p.Id).ToHashSet();
+                foreach (var pdf in piece.Pdfs.Where(pdf => !otherPdfIds.Contains(pdf.Id))) AnnotationStore.DeleteForPdf(projectFolder, pdf.Id);
+            }
             _project.Pieces.RemoveAll(p => p.Id == card.Id);
             _pieceCards.Remove(card);
             UpdateCommandStates();

@@ -76,8 +76,9 @@ namespace Sheet_Music_App
                 WinPdf.PdfDocument pdf;
                 try
                 {
-                    // (Drawings and annotations, once there are any, go in here as they do for Export PDF.)
-                    result = await ProjectPdfExport.ExportAsync(project, projectFolder, pdfPath);
+                    // With the annotations, as Export PDF has them.
+                    var annotations = await Task.Run(() => AnnotationPdfOverlay.LoadAsync(project, projectFolder));
+                    result = await ProjectPdfExport.ExportAsync(project, projectFolder, pdfPath, annotations.IsEmpty ? null : annotations);
                     pdf = await WinPdf.PdfDocument.LoadFromFileAsync(await StorageFile.GetFileFromPathAsync(pdfPath));
                 }
                 catch (PdfExportException)

@@ -70,6 +70,7 @@ namespace Sheet_Music_App
         {
             this.InitializeComponent();
             AddZoomKeyboardAccelerators();
+            InitializeInk();
 
             // Ctrl+F1 toggles the ribbon display mode, as in Word.
             AddAccelerator(VirtualKey.F1, ToggleRibbonDisplayMode);
@@ -121,11 +122,11 @@ namespace Sheet_Music_App
             if (shownPanel != null && panel != null && shownPanel != panel) SlideInTabContent(panel);
         }
 
-        private IEnumerable<FrameworkElement> RibbonPanels => new FrameworkElement[] { DrawRibbon, InsertRibbon, ViewRibbon };
+        private IEnumerable<FrameworkElement> RibbonPanels => new FrameworkElement[] { HomeRibbon, DrawRibbon, ViewRibbon };
 
         private FrameworkElement? RibbonPanelFor(Microsoft.UI.Xaml.Controls.SelectorBarItem? tab) =>
+            ReferenceEquals(tab, HomeItem) ? HomeRibbon :
             ReferenceEquals(tab, DrawItem) ? DrawRibbon :
-            ReferenceEquals(tab, InsertItem) ? InsertRibbon :
             ReferenceEquals(tab, ViewItem) ? ViewRibbon : null;
 
         // The tab whose ribbon was open when a click on the tabs began (see RibbonSelectorBar_PointerPressed).
@@ -186,7 +187,7 @@ namespace Sheet_Music_App
                 RibbonHost.Visibility = Visibility.Visible;
 
                 // A docked ribbon always shows a tab: bring back the last one used.
-                RibbonSelectorBar.SelectedItem ??= _lastSelectedTab ?? DrawItem;
+                RibbonSelectorBar.SelectedItem ??= _lastSelectedTab ?? HomeItem;
             }
             else
             {
@@ -564,6 +565,14 @@ namespace Sheet_Music_App
                 HideRibbonOverlay();
                 e.Handled = true;
             }
+            else if (e.Key == VirtualKey.Escape && _ink != null && !(e.OriginalSource is TextBox))
+            {
+                // Esc lets go of the selection, then of a drawing tool (back to Select).
+                if (_ink.HasSelection) _ink.ClearSelection();
+                else if (_ink.Tool != Ink.InkTool.Select) SetTool(Ink.InkTool.Select);
+                else return;
+                e.Handled = true;
+            }
         }
 
         private static bool IsWithin(DependencyObject? element, DependencyObject ancestor)
@@ -682,6 +691,8 @@ namespace Sheet_Music_App
         private async Task<Project?> LoadProjectForCommandAsync(string failureTitle)
         {
             if (_projectId is not Guid id || _storage == null) return null;
+            // With every annotation in it: what was drawn a moment ago too.
+            await FlushAnnotationsAsync();
             Project? project;
             try
             {
@@ -734,7 +745,7 @@ namespace Sheet_Music_App
             // Without a PDF it adds no pages: nothing here changes.
             if (_closed || piece.Pdfs.Count == 0) return;
 
-            FullscreenTitle.Text = project.Name;
+            ShowTitle(project);
             await LoadAndRenderPdfPagesAsync(project);
             if (_closed) return;
             // Its first page, once the pages have their places.
@@ -985,9 +996,11 @@ namespace Sheet_Music_App
             // otherwise keep keyboard focus (so Space or Enter would "press" it again behind the view).
             EditorView.Visibility = Visibility.Collapsed;
             // It asks for each page as it's turned to (null while it's still rendering; RefreshPage says when it's in).
+            _ink?.ClearSelection();
             PresentViewControl.Show(
                 _documentPages.Count,
                 i => _documentPages[i].Bitmap,
+                PresentedInk,
                 i => _documentPages[i].Bitmap == null && !_documentPages[i].Failed,
                 Math.Max(0, startPage),
                 twoPages: _documentView == DocumentView.TwoPages);
@@ -1028,6 +1041,15 @@ namespace Sheet_Music_App
             if (PresentViewControl.Visibility != Visibility.Visible) return;
             var page = PresentViewControl.CurrentPage;
             _renderer?.Focus(page, page + 1);
+        }
+
+        /// <summary>A page's ink for the present view (over its picture), or null if it has none.</summary>
+        private FrameworkElement? PresentedInk(int index)
+        {
+            if (index < 0 || index >= _documentPages.Count || _annotations == null) return null;
+            var page = _documentPages[index];
+            var ink = _annotations.FindInk(page.PdfId, (int)page.PageIndex);
+            return ink == null || ink.IsEmpty ? null : Ink.InkRendering.ReadOnlyVisual(ink, page.Size);
         }
 
         private void Renderer_PageShown(int index)
@@ -1201,6 +1223,8 @@ namespace Sheet_Music_App
 
             // Wheeled there (or stopped on the way).
             if (!e.IsIntermediate) _wheelTarget = null;
+            // (The eraser and the selection's outline keep their size on screen.)
+            if (!e.IsIntermediate && _ink != null) _ink.Zoom = zoom;
             UpdatePageNumber();
 
             // Two pages: zoomed in too far for two across, or back out far enough, by the user (a fit does this itself).
@@ -1238,6 +1262,7 @@ namespace Sheet_Music_App
             var last = low;
             while (last + 1 < _documentPages.Count && PageStart(_documentPages[last + 1].Card) <= end) last++;
             _renderer.Focus(low, last);
+            RenderInkNear(low, last);
         }
 
         private void PdfScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -1369,6 +1394,7 @@ namespace Sheet_Music_App
             base.OnNavigatedFrom(e);
             _closed = true;
             _renderer?.Stop();
+            _ = CloseAnnotationsAsync();
         }
 
         protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
@@ -1382,6 +1408,87 @@ namespace Sheet_Music_App
             }
         }
 
+        /// <summary>The project's title and description, as last loaded or saved (for the title bar's flyout).</summary>
+        internal string ProjectName { get; private set; } = string.Empty;
+        internal string ProjectDescription { get; private set; } = string.Empty;
+
+        // When the project was last saved (as it opened: when it last changed), and why the last save failed, if it did:
+        // for the title bar's "Saved".
+        private DateTime? _lastSavedUtc;
+        private string? _saveError;
+        /// <summary>The project's copyright, for the title bar's menu.</summary>
+        internal CopyrightLevel ProjectCopyrightLevel { get; private set; }
+        internal string ProjectCopyrightDescription { get; private set; } = string.Empty;
+
+        /// <summary>Shows the project's title (and whether it's saved) in the title bar.</summary>
+        private void ShowTitle(Project project)
+        {
+            ProjectName = project.Name;
+            ProjectDescription = project.Description ?? string.Empty;
+            ProjectCopyrightLevel = project.CopyrightLevel;
+            ProjectCopyrightDescription = project.CopyrightDescription ?? string.Empty;
+            _lastSavedUtc ??= project.LastModified.ToUniversalTime();
+            if (_closed) return;
+            MainWindow.Current?.ShowProjectTitle(this, project.Name);
+            ReportSaveState();
+        }
+
+        /// <summary>Whether everything's saved, for the title bar: annotations waiting to be saved count as saving.</summary>
+        internal void ReportSaveState()
+        {
+            if (_closed) return;
+            MainWindow.Current?.ShowSaveState(_annotations?.HasUnsavedChanges == true, _lastSavedUtc, _saveError);
+        }
+
+        private void RecordSaved()
+        {
+            _lastSavedUtc = DateTime.UtcNow;
+            _saveError = null;
+            ReportSaveState();
+        }
+
+        /// <summary>
+        /// Saves a new title and description (from the title bar's flyout). Read from disk first, so nothing else about
+        /// the project is changed. False if it couldn't be saved (and says why).
+        /// </summary>
+        internal async Task<bool> SaveTitleAsync(string name, string description)
+        {
+            if (_storage == null || _projectId is not Guid id) return false;
+            try
+            {
+                if (await _storage.LoadProjectAsync(id) is not Project project) return false;
+                project.Name = name;
+                project.Description = description;
+                await _storage.SaveProjectAsync(project);
+                RecordSaved();
+                ShowTitle(project);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                await Dialogs.ShowMessageAsync(this, "Couldn't save the title", ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>Copyright details (from the title bar's menu): the project's copyright level and notes, saved if changed.</summary>
+        internal async Task EditCopyrightAsync()
+        {
+            if (_storage == null || _projectId is not Guid id) return;
+            try
+            {
+                if (await _storage.LoadProjectAsync(id) is not Project project) return;
+                if (!await ProjectCommands.EditCopyrightAsync(this, project)) return;
+                await _storage.SaveProjectAsync(project);
+                RecordSaved();
+                ShowTitle(project);
+            }
+            catch (Exception ex)
+            {
+                await Dialogs.ShowMessageAsync(this, "Couldn't save the copyright details", ex.Message);
+            }
+        }
+
         private async Task LoadProjectAsync(Guid id)
         {
             try
@@ -1391,14 +1498,14 @@ namespace Sheet_Music_App
                 var proj = await _storage.LoadProjectAsync(id);
                 if (proj != null)
                 {
-                    FullscreenTitle.Text = proj.Name;
+                    ShowTitle(proj);
                     await RecordOpenedAsync(proj);
                     // Ready for the first time File > Open is looked at.
                     _ = RefreshRecentProjectsAsync();
                 }
                 else
                 {
-                    FullscreenTitle.Text = "Project not found";
+                    MainWindow.Current?.ShowProjectTitle(this, "Project not found");
                 }
                 // After loading basic project info, load and render PDF pages
                 if (proj != null)
@@ -1408,7 +1515,7 @@ namespace Sheet_Music_App
             }
             catch
             {
-                FullscreenTitle.Text = "Error loading project";
+                MainWindow.Current?.ShowProjectTitle(this, "Error loading project");
             }
         }
 
@@ -1490,6 +1597,16 @@ namespace Sheet_Music_App
             var pdfsFolder = Path.Combine(projectFolder, "pdfs");
             if (!Directory.Exists(pdfsFolder)) return;
 
+            // The ink is read before the pages are laid out, so each page has its ink as it's made.
+            try
+            {
+                await LoadAnnotationsAsync(proj, projectFolder);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("Couldn't read the annotations: " + ex);
+            }
+
             // Open them all at once, then lay them out in order.
             var pdfs = _pieces
                 .SelectMany(piece => piece.Pdfs.Select(pdf => (Piece: piece, Meta: pdf, Opening: OpenPdfAsync(Path.Combine(pdfsFolder, pdf.FileName)))))
@@ -1501,7 +1618,7 @@ namespace Sheet_Music_App
                 {
                     foreach (var i in PageRanges.PageIndexesToShow(meta.PageRange, (int)pdfDoc.PageCount))
                     {
-                        var page = CreateDocumentPage(pdfDoc, (uint)i, piece);
+                        var page = CreateDocumentPage(pdfDoc, meta.Id, (uint)i, piece);
                         PdfPagesPanel.Children.Add(page.Card);
                         _documentPages.Add(page);
                         _pieceFirstPages.TryAdd(piece, page.Card);
@@ -1532,7 +1649,7 @@ namespace Sheet_Music_App
         }
 
         /// <summary>A page's place in the document: a blank white page its size, for the renderer to fill in.</summary>
-        private DocumentPage CreateDocumentPage(WinPdf.PdfDocument pdfDoc, uint pageIndex, Piece piece)
+        private DocumentPage CreateDocumentPage(WinPdf.PdfDocument pdfDoc, Guid pdfId, uint pageIndex, Piece piece)
         {
             Windows.Foundation.Size size;
             using (var pdfPage = pdfDoc.GetPage(pageIndex)) size = pdfPage.Size;
@@ -1562,17 +1679,22 @@ namespace Sheet_Music_App
             _widestPageWidth = Math.Max(_widestPageWidth, size.Width);
             _tallestPageHeight = Math.Max(_tallestPageHeight, size.Height + 2);
 
+            // The page's ink, over its picture (drawn once it's near the view).
+            var inkLayer = CreateInkLayer(pdfId, pageIndex, size);
+            var pageGrid = new Grid { Children = { image } };
+            if (inkLayer != null) pageGrid.Children.Add(inkLayer);
+            pageGrid.Children.Add(loadingRing);
             var card = new Border
             {
-                Child = new Grid { Children = { image, loadingRing } },
+                Child = pageGrid,
                 // Sheet music is printed on white regardless of the app theme (so the ring takes the light theme's
-                // colours too).
+                // colors too).
                 Background = new SolidColorBrush(Microsoft.UI.Colors.White),
                 RequestedTheme = ElementTheme.Light,
                 BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
                 BorderThickness = new Thickness(1),
             };
-            return new DocumentPage(pdfDoc, pageIndex, piece, size, card, image, loadingRing);
+            return new DocumentPage(pdfDoc, pdfId, pageIndex, piece, size, card, image, loadingRing) { InkLayer = inkLayer };
         }
     }
 }

@@ -18,7 +18,7 @@
 
     <StackPanel x:Name="ContentPanel" Spacing="12">
         <StackPanel>
-            <!-- (As a text box's header: its margin and colour.) -->
+            <!-- (As a text box's header: its margin and color.) -->
             <TextBlock Text="Project" Margin="0,0,0,8" />
             <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
@@ -54,7 +54,7 @@
             <!-- Greyed out, with the description, until a project is chosen. -->
             <TextBox x:Name="TitleBox" Header="Title" PlaceholderText="Project name" IsEnabled="False"
                      TextChanged="TitleBox_TextChanged" />
-            <!-- Under the title: a note, in yellow (WinUI's caution colour: a darker yellow on light, to be read there),
+            <!-- Under the title: a note, in yellow (WinUI's caution color: a darker yellow on light, to be read there),
                  when it's the name of a project there already is. Its (i) opens a teaching tip saying that's allowed; it
                  has a background on hover, like Settings' links. (The unseen copy keeps the line's room.) -->
             <Grid Margin="0,4,0,0">

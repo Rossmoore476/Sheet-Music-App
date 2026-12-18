@@ -54,7 +54,7 @@
                 <Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
             </Style>
 
-            <!-- A ribbon tab, as in Word: just its name, with a short line under it: grey while hovered, the accent colour
+            <!-- A ribbon tab, as in Word: just its name, with a short line under it: grey while hovered, the accent color
                  (and the name semibold) while it's the open tab, and a little wider while the open tab is hovered. On a
                  switch from one tab to another the accent line slides across from the old tab (see SlideTabUnderline).
                  The whole tab takes clicks, and tabs touch. A copy of the WinUI 1.8 SelectorBarItem template
@@ -215,7 +215,7 @@
             </Style>
 
             <!-- Large ribbon choice (one of a set, as Word's views): like a large command until chosen, when it stays
-                 lightly filled and outlined, as in Word, rather than taking the accent colour as a ToggleButton does.
+                 lightly filled and outlined, as in Word, rather than taking the accent color as a ToggleButton does.
                  Its own template, so the chosen look needs no brushes overridden on each button. -->
             <Style x:Key="RibbonLargeToggleButtonStyle" TargetType="ToggleButton">
                 <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
@@ -440,6 +440,54 @@
                 <Setter Property="VerticalContentAlignment" Value="Center" />
             </Style>
 
+            <!-- A color to pick in the pen menus and the Highlighter group: only its content (circles of the color, drawn by
+                 code), with a slightly larger grey circle behind it while hovered or pressed, so the color itself is never
+                 covered. -->
+            <Style x:Key="ColorSwatchButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+                <Setter Property="FocusVisualMargin" Value="-1" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid Background="Transparent">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverCircle.Opacity" Value="1" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverCircle.Opacity" Value="1" />
+                                                <Setter Target="HoverCircle.Fill" Value="{ThemeResource ControlStrongFillColorDefaultBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Opacity" Value="0.4" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <Ellipse x:Name="HoverCircle" Fill="{ThemeResource ControlStrongFillColorDisabledBrush}" Opacity="0" />
+                                <ContentPresenter x:Name="ContentPresenter"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  Padding="{TemplateBinding Padding}"
+                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <!-- The same for a DropDownButton. No BasedOn: its default style ("DefaultDropDownButtonStyle")
                  isn't a resource app XAML can look up, and referencing it crashes the page on load. It isn't
                  needed either: unlike Button, DropDownButton's built-in style is already the rounded one
@@ -576,6 +624,19 @@
             </ControlTemplate>
 
             <!-- Square, icon-only small ribbon command -->
+            <!-- Small ribbon choice: a large choice's look (lightly filled and outlined while chosen) as a small command, icon
+                 beside caption, stacked in rows. -->
+            <Style x:Key="RibbonSmallToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource RibbonLargeToggleButtonStyle}">
+                <Setter Property="Width" Value="Auto" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Padding" Value="6,0" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+
             <Style x:Key="RibbonIconButtonStyle" TargetType="Button" BasedOn="{StaticResource RibbonSmallButtonStyle}">
                 <Setter Property="Width" Value="32" />
                 <Setter Property="Padding" Value="0" />
@@ -585,6 +646,12 @@
     </Page.Resources>
 
     <Grid xmlns:controls="using:Microsoft.UI.Xaml.Controls">
+        <!-- Never shown: theme colors for what's drawn in code (the pen menu's color circles), bound to these, so they
+             follow the app's theme as chosen in Settings. (Application.Current.Resources has Windows' theme's colors.) -->
+        <Border x:Name="ThemeBrushes"
+                Visibility="Collapsed"
+                Background="{ThemeResource AccentFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
         <!-- The editor: tabs, ribbon and document. Collapsed while presenting, so nothing in it can
              show through or keep keyboard focus, and the window's Mica shows behind the present view.
              No background anywhere in it: the tabs, ribbon and document all sit on the window's Mica
@@ -596,10 +663,9 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Tab bar. A little room at the top: File, the tabs and Present start 8 below the title bar (the bottom of
-                 the window buttons). No padding along the bottom: the tabs reach down to the ribbon, as in Word, with the
+            <!-- Tab bar. Right under the title bar. No padding along the bottom: the tabs reach down to the ribbon, as in Word, with the
                  line under the open tab's name 5 above it. -->
-            <Grid Grid.Row="0" Padding="12,8,12,0">
+            <Grid Grid.Row="0" Padding="12,0,12,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -672,21 +738,13 @@
                     <!-- Selector bar for ribbon tabs -->
                     <controls:SelectorBar x:Name="RibbonSelectorBar" SelectionChanged="RibbonSelector_SelectionChanged" HorizontalAlignment="Left" VerticalAlignment="Stretch"
                                           Padding="0" PreviewKeyDown="RibbonSelectorBar_PreviewKeyDown">
+                        <controls:SelectorBarItem x:Name="HomeItem" Text="Home" Style="{StaticResource RibbonTabItemStyle}" />
                         <controls:SelectorBarItem x:Name="DrawItem" Text="Draw" Style="{StaticResource RibbonTabItemStyle}" />
-                        <controls:SelectorBarItem x:Name="InsertItem" Text="Insert" Style="{StaticResource RibbonTabItemStyle}" />
                         <controls:SelectorBarItem x:Name="ViewItem" Text="View" Style="{StaticResource RibbonTabItemStyle}" />
                     </controls:SelectorBar>
                 </StackPanel>
 
-                <!-- Middle area: project title, right of the ribbon tabs -->
-                <TextBlock x:Name="FullscreenTitle"
-                           Grid.Column="1"
-                           Margin="24,0,12,0"
-                           Style="{StaticResource SubtitleTextBlockStyle}"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"
-                           TextWrapping="NoWrap"
-                           Text="Project" />
+                <!-- (The project's name is in the title bar, with whether it's saved: MainWindow.ShowProjectTitle.) -->
 
                 <!-- Right area: Present button, its top level with File's, with the View tab's Present icon -->
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Grid.Column="2">
@@ -728,28 +786,321 @@
                                       VerticalScrollMode="Disabled"
                                       VerticalScrollBarVisibility="Disabled">
                             <Grid>
-                                <!-- Draw tab -->
-                                <StackPanel x:Name="DrawRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Visible">
+                                <!-- Home tab: what's used most, from the other tabs: the clipboard (for selected ink), Undo and Redo,
+                                     the tools, and the Draw tab's first pens and its highlighter (filled in by code: UpdateHomePens).
+                                     A tool or pen picked here is picked on the Draw tab too. -->
+                                <StackPanel x:Name="HomeRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Visible">
+                                    <!-- Its commands are disabled when they'd do nothing (Cut with nothing selected): only greyed,
+                                         flat as when enabled, rather than boxed as a disabled button usually is. -->
+                                    <StackPanel.Resources>
+                                        <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                        <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                    </StackPanel.Resources>
+                                    <!-- Actions: Undo and Redo, small, as icons only, one above the other. -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}" MinWidth="0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Button x:Name="HomeUndoButton"
+                                                    Style="{StaticResource RibbonIconButtonStyle}"
+                                                    Height="32"
+                                                    ToolTipService.ToolTip="Undo (Ctrl+Z)"
+                                                    AutomationProperties.Name="Undo"
+                                                    Click="HomeUndoButton_Click">
+                                                <FontIcon Glyph="&#xE7A7;" FontSize="16" />
+                                            </Button>
+                                            <Button x:Name="HomeRedoButton"
+                                                    Style="{StaticResource RibbonIconButtonStyle}"
+                                                    Height="32"
+                                                    ToolTipService.ToolTip="Redo (Ctrl+Y)"
+                                                    AutomationProperties.Name="Redo"
+                                                    Click="HomeRedoButton_Click">
+                                                <FontIcon Glyph="&#xE7A6;" FontSize="16" />
+                                            </Button>
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="1" Text="Actions" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
                                     <Grid Style="{StaticResource RibbonGroupStyle}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="*" />
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
-                                        <TextBlock Text="DRAW RIBBON PLACEHOLDER TEXT" Style="{StaticResource RibbonPlaceholderTextStyle}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
+                                            <Button x:Name="PasteButton"
+                                                    Style="{StaticResource RibbonLargeButtonStyle}"
+                                                    ToolTipService.ToolTip="Paste ink (Ctrl+V)"
+                                                    AutomationProperties.Name="Paste"
+                                                    Click="PasteButton_Click">
+                                                <StackPanel Spacing="2">
+                                                    <FontIcon Glyph="&#xE77F;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="Paste" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Grid RowSpacing="1">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="*" />
+                                                </Grid.RowDefinitions>
+                                                <Button x:Name="CutButton"
+                                                        Style="{StaticResource RibbonSmallButtonStyle}"
+                                                        ToolTipService.ToolTip="Cut the selected ink (Ctrl+X)"
+                                                        AutomationProperties.Name="Cut"
+                                                        Click="CutButton_Click">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="&#xE8C6;" FontSize="16" />
+                                                        <TextBlock Text="Cut" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="CopyButton"
+                                                        Grid.Row="1"
+                                                        Style="{StaticResource RibbonSmallButtonStyle}"
+                                                        ToolTipService.ToolTip="Copy the selected ink (Ctrl+C)"
+                                                        AutomationProperties.Name="Copy"
+                                                        Click="CopyButton_Click">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="&#xE8C8;" FontSize="16" />
+                                                        <TextBlock Text="Copy" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="DuplicateButton"
+                                                        Grid.Row="2"
+                                                        Style="{StaticResource RibbonSmallButtonStyle}"
+                                                        ToolTipService.ToolTip="Duplicate the selected ink (Ctrl+D)"
+                                                        AutomationProperties.Name="Duplicate"
+                                                        Click="DuplicateButton_Click">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="&#xF5ED;" FontSize="16" />
+                                                        <TextBlock Text="Duplicate" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="1" Text="Clipboard" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
+                                    <!-- Tools: small, stacked, with their names. -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid RowSpacing="1">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="*" />
+                                                <RowDefinition Height="*" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+                                            <ToggleButton x:Name="HomeSelectToolButton"
+                                                          Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                                          IsChecked="True"
+                                                          ToolTipService.ToolTip="Select: click ink to select it (Ctrl+click for more), then drag it or press Delete"
+                                                          AutomationProperties.Name="Select"
+                                                          Click="SelectToolButton_Click">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <FontIcon Glyph="&#xE8B0;" FontSize="16" />
+                                                    <TextBlock Text="Select" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                            <ToggleButton x:Name="HomeLassoToolButton"
+                                                          Grid.Row="1"
+                                                          Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                                          ToolTipService.ToolTip="Lasso select: draw around ink. Start to the right (blue) to select only ink wholly inside; to the left (green) to select any ink it touches."
+                                                          AutomationProperties.Name="Lasso select"
+                                                          Click="LassoToolButton_Click">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <FontIcon Glyph="&#xEF20;" FontSize="16" />
+                                                    <TextBlock Text="Lasso" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                            <ToggleButton x:Name="HomeEraserToolButton"
+                                                          Grid.Row="2"
+                                                          Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                                          ToolTipService.ToolTip="Eraser: erase the strokes you touch. Click again for more."
+                                                          AutomationProperties.Name="Eraser"
+                                                          Click="EraserToolButton_Click">
+                                                <FlyoutBase.AttachedFlyout>
+                                                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                                        <MenuFlyoutItem Text="Erase all ink on this page" Click="EraseAllMenuItem_Click">
+                                                            <MenuFlyoutItem.Icon>
+                                                                <FontIcon Glyph="&#xE75C;" />
+                                                            </MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                    </MenuFlyout>
+                                                </FlyoutBase.AttachedFlyout>
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <FontIcon Glyph="&#xE75C;" FontSize="16" />
+                                                    <TextBlock Text="Eraser" VerticalAlignment="Center" />
+                                                    <!-- (While it's the tool in use: a click then opens its menu.) -->
+                                                    <FontIcon x:Name="HomeEraserChevron"
+                                                              Glyph="&#xE70D;"
+                                                              FontSize="10"
+                                                              Opacity="0"
+                                                              VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                        </Grid>
+                                        <TextBlock Grid.Row="1" Text="Tools" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <StackPanel x:Name="HomePensPanel" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" />
                                         <TextBlock Grid.Row="1" Text="Draw" Style="{StaticResource RibbonGroupLabelStyle}" />
                                     </Grid>
                                     <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
                                 </StackPanel>
 
-                                <!-- Insert tab -->
-                                <StackPanel x:Name="InsertRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Collapsed">
+                                <!-- Draw tab: the tools, the pens (a click on the pen in use opens its color, opacity and size), the
+                                     highlighter, and whether a finger draws. Undo and Redo are in the title bar, by the app's icon. -->
+                                <StackPanel x:Name="DrawRibbon" Style="{StaticResource RibbonTabPanelStyle}" Visibility="Collapsed">
                                     <Grid Style="{StaticResource RibbonGroupStyle}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="*" />
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
-                                        <TextBlock Text="INSERT RIBBON PLACEHOLDER TEXT" Style="{StaticResource RibbonPlaceholderTextStyle}" />
-                                        <TextBlock Grid.Row="1" Text="Insert" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
+                                            <ToggleButton x:Name="SelectToolButton"
+                                                          Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                                          IsChecked="True"
+                                                          ToolTipService.ToolTip="Select: click ink to select it (Ctrl+click for more), then drag it or press Delete"
+                                                          AutomationProperties.Name="Select"
+                                                          Click="SelectToolButton_Click">
+                                                <StackPanel Spacing="2">
+                                                    <FontIcon Glyph="&#xE8B0;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="Select" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                            <ToggleButton x:Name="LassoToolButton"
+                                                          Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                                          ToolTipService.ToolTip="Lasso select: draw around ink. Start to the right (blue) to select only ink wholly inside; to the left (green) to select any ink it touches."
+                                                          AutomationProperties.Name="Lasso select"
+                                                          Click="LassoToolButton_Click">
+                                                <StackPanel Spacing="2">
+                                                    <FontIcon Glyph="&#xEF20;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="Lasso" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                            <!-- A click when it's already the tool opens its menu, as the pens do. -->
+                                            <ToggleButton x:Name="EraserToolButton"
+                                                          Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                                          VerticalContentAlignment="Stretch"
+                                                          ToolTipService.ToolTip="Eraser: erase the strokes you touch. Click again for more."
+                                                          AutomationProperties.Name="Eraser"
+                                                          Click="EraserToolButton_Click">
+                                                <FlyoutBase.AttachedFlyout>
+                                                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                                        <MenuFlyoutItem x:Name="EraseAllMenuItem" Text="Erase all ink on this page" Click="EraseAllMenuItem_Click">
+                                                            <MenuFlyoutItem.Icon>
+                                                                <FontIcon Glyph="&#xE75C;" />
+                                                            </MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                    </MenuFlyout>
+                                                </FlyoutBase.AttachedFlyout>
+                                                <!-- With a chevron at the bottom while it's the tool in use, as the pens have: a click
+                                                     then opens its menu. (FollowChecked.) -->
+                                                <Grid RowSpacing="2">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="*" />
+                                                    </Grid.RowDefinitions>
+                                                    <FontIcon Glyph="&#xE75C;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <TextBlock Grid.Row="1" Text="Eraser" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                    <FontIcon x:Name="EraserChevron"
+                                                              Grid.Row="2"
+                                                              Glyph="&#xE70D;"
+                                                              FontSize="12"
+                                                              Margin="0,0,0,-2"
+                                                              Opacity="0"
+                                                              HorizontalAlignment="Center"
+                                                              VerticalAlignment="Bottom" />
+                                                </Grid>
+                                            </ToggleButton>
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="1" Text="Tools" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
+                                    <!-- The pens, in the user's order (filled in by code: UpdatePens), then Add pen. -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
+                                            <StackPanel x:Name="PensPanel" Orientation="Horizontal" Spacing="2" />
+                                            <Button x:Name="AddPenButton"
+                                                    Style="{StaticResource RibbonLargeButtonStyle}"
+                                                    ToolTipService.ToolTip="Add a pen"
+                                                    AutomationProperties.Name="Add pen"
+                                                    Click="AddPenButton_Click">
+                                                <StackPanel Spacing="2">
+                                                    <FontIcon Glyph="&#xE710;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="Add pen" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="1" Text="Pens" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
+                                    <!-- The highlighter (a click when it's in use opens its color, opacity and size), and its colors
+                                         beside it to pick from. Filled in by code (UpdateHighlighter). -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                            <ToggleButton x:Name="HighlighterButton"
+                                                          Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                                          Width="40"
+                                                          Click="HighlighterButton_Click"
+                                                          RightTapped="HighlighterButton_RightTapped" />
+                                            <Grid x:Name="HighlighterColorsPanel" VerticalAlignment="Center" RowSpacing="4" ColumnSpacing="4">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                            </Grid>
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="1" Text="Highlighter" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <ToggleButton x:Name="DrawWithTouchButton"
+                                                      Style="{StaticResource RibbonLargeToggleButtonStyle}"
+                                                      HorizontalAlignment="Center"
+                                                      ToolTipService.ToolTip="Draw with touch: a finger draws instead of scrolling (two fingers still scroll and zoom)"
+                                                      AutomationProperties.Name="Draw with touch"
+                                                      Click="DrawWithTouchButton_Click">
+                                            <StackPanel Spacing="2">
+                                                <FontIcon Glyph="&#xED5F;" FontSize="24" HorizontalAlignment="Center" />
+                                                <!-- (Two short lines, to fit the standard width: "Draw with" doesn't.) -->
+                                                <TextBlock Text="Touch drawing" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                            </StackPanel>
+                                        </ToggleButton>
+                                        <TextBlock Grid.Row="1" Text="Touch" Style="{StaticResource RibbonGroupLabelStyle}" />
                                     </Grid>
                                     <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
                                 </StackPanel>

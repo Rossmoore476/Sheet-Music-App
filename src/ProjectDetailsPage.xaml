@@ -7,9 +7,9 @@
 
     <Page.Resources>
         <ResourceDictionary>
-            <!-- DescriptionForegroundBrush, the description's text colour: TextFillColorSecondaryBrush made opaque
-                 (as it looks over the page background). A TextBox ignores a text colour's transparency in dark theme
-                 and drew the secondary colour (#C5FFFFFF) as full white, though the dates line under it, a TextBlock,
+            <!-- DescriptionForegroundBrush, the description's text color: TextFillColorSecondaryBrush made opaque
+                 (as it looks over the page background). A TextBox ignores a text color's transparency in dark theme
+                 and drew the secondary color (#C5FFFFFF) as full white, though the dates line under it, a TextBlock,
                  is the right grey.
                  InlineEditHoverBrush, the faint fill behind the name and description on hover: in dark theme the
                  usual hover fill (SubtleFillColorSecondaryBrush). Light theme's (#09000000) is hard to see on the
@@ -137,7 +137,7 @@
                 </Setter>
             </Style>
 
-            <!-- The "Add new piece" card: shaped like a piece card (its colours are AddPieceCard*Brush above). Its
+            <!-- The "Add new piece" card: shaped like a piece card (its colors are AddPieceCard*Brush above). Its
                  text and "+" box are laid over it (not hit-testable, so clicks reach it), like a piece card's
                  preview. -->
             <Style x:Key="AddPieceCardButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -160,7 +160,7 @@
             </Style>
 
             <!-- The Trim PDF dialog's content (TrimPdfMenuItem_Click): the pages to show, and under them how many that
-                 is, or what's wrong with them. In XAML, not code, so its colours follow the dialog's theme. -->
+                 is, or what's wrong with them. In XAML, not code, so its colors follow the dialog's theme. -->
             <DataTemplate x:Key="TrimPdfTemplate" x:DataType="local:TrimPdfViewModel">
                 <StackPanel Spacing="8" Width="360">
                     <TextBlock Text="{x:Bind Intro}" TextWrapping="Wrap" />
@@ -529,7 +529,7 @@
                                               Visibility="{x:Bind IsHidden, Mode=OneWay}"
                                               IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                                     <!-- On the corner, always: how many pages the piece shows ("3 pages", "No PDF"), or
-                                         "Piece hidden". A solid chip in the theme's colours, so it reads over the white page
+                                         "Piece hidden". A solid chip in the theme's colors, so it reads over the white page
                                          and isn't faded with a hidden piece's preview. The text's box is trimmed to its
                                          capitals (Tight), so the padding centres the letters themselves: the font's own line
                                          box keeps room under them for descenders, which left the text sitting low. The
@@ -561,7 +561,7 @@
                             AutomationProperties.Name="Add new piece">
                         <!-- In light theme a button's hover fill is barely different from the card's white, so it's
                              a light grey here (and a lighter one when pressed). Dark and high contrast have the
-                             button's own colours (ControlFillColorSecondary/Tertiary, and the system's). They have
+                             button's own colors (ControlFillColorSecondary/Tertiary, and the system's). They have
                              to be here too: without them the light ones weren't picked up when the app was switched
                              from dark to light while running. -->
                         <Button.Resources>

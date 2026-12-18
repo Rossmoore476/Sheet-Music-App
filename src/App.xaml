@@ -11,7 +11,7 @@
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
             <!-- A small rounded label over the music (the page number, and present mode's last-page note), as on the
-                 corner of the Project page's preview cards: a solid chip in the theme's colours, so it reads over a white
+                 corner of the Project page's preview cards: a solid chip in the theme's colors, so it reads over a white
                  page. The text's box is trimmed to its capitals (Tight), so the padding centres the letters themselves;
                  they round up to 10px with the extra pixel above, hence 1px less padding on top. -->
             <Style x:Key="PageChipStyle" TargetType="Border">

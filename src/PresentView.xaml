@@ -33,6 +33,13 @@
                    HorizontalAlignment="Center"
                    VerticalAlignment="Center"
                    SizeChanged="PageImage_SizeChanged" />
+            <!-- Each page's ink over it: the page's size, scaled as the picture is (the same stretch and alignment). -->
+            <Viewbox x:Name="LowerPageInk"
+                     Stretch="Uniform"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     IsHitTestVisible="False"
+                     SizeChanged="PageImage_SizeChanged" />
 
             <!-- During a half turn: the top half of page n + 1, above the bottom half of page n -->
             <Image x:Name="UpperPageImage"
@@ -41,6 +48,12 @@
                    VerticalAlignment="Center"
                    Visibility="Collapsed"
                    SizeChanged="PageImage_SizeChanged" />
+            <Viewbox x:Name="UpperPageInk"
+                     Stretch="Uniform"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     IsHitTestVisible="False"
+                     SizeChanged="PageImage_SizeChanged" />
 
             <!-- Two pages: side by side, meeting in the middle. Each page keeps its side (pages 1, 3, 5, ... on the left), so
                  a turn changes only one of them: 1 | 2, then 3 | 2, then 3 | 4. -->
@@ -53,11 +66,22 @@
                        Stretch="Uniform"
                        HorizontalAlignment="Right"
                        VerticalAlignment="Center" />
+                <Viewbox x:Name="LeftPageInk"
+                         Stretch="Uniform"
+                         HorizontalAlignment="Right"
+                         VerticalAlignment="Center"
+                         IsHitTestVisible="False" />
                 <Image x:Name="RightPageImage"
                        Grid.Column="1"
                        Stretch="Uniform"
                        HorizontalAlignment="Left"
                        VerticalAlignment="Center" />
+                <Viewbox x:Name="RightPageInk"
+                         Grid.Column="1"
+                         Stretch="Uniform"
+                         HorizontalAlignment="Left"
+                         VerticalAlignment="Center"
+                         IsHitTestVisible="False" />
             </Grid>
 
             <!-- Marks where the two pages meet during a half turn. Both images are centred,
@@ -78,8 +102,8 @@
                        Visibility="Collapsed" />
         </Grid>
 
-        <!-- Top left, level with the window's caption buttons on the top right and coloured to match
-             them (colours are set in code from GetChromeColors, which MainWindow also uses).
+        <!-- Top left, level with the window's caption buttons on the top right and colored to match
+             them (colors are set in code from GetChromeColors, which MainWindow also uses).
              Not inside PageSurface, so clicking it doesn't also turn a page. -->
         <Button x:Name="BackButton"
                 HorizontalAlignment="Left"

@@ -49,7 +49,7 @@ namespace Sheet_Music_App
             var descriptionBox = new TextBox
             {
                 Header = "Copyright description",
-                PlaceholderText = "Who holds the copyright, the licence, or where the music came from",
+                PlaceholderText = "Who holds the copyright, the license, or where the music came from",
                 Text = project.CopyrightDescription ?? string.Empty,
                 AcceptsReturn = true,
                 TextWrapping = TextWrapping.Wrap,

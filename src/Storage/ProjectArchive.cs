@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading.Tasks;
 using Sheet_Music_App.Models;
 
@@ -30,7 +31,9 @@ namespace Sheet_Music_App.Storage
     /// <item>manifest.json: what the file is (<see cref="FormatName"/>) and which version of this layout it uses
     /// (<see cref="FormatVersion"/>);</item>
     /// <item>project.json: the project, as its folder's project.json has it, less what's only true on the PC it came from;</item>
-    /// <item>pdfs/: its pieces' PDFs, named as in project.json.</item>
+    /// <item>pdfs/: its pieces' PDFs, named as in project.json;</item>
+    /// <item>annotations/: what's drawn on them, as the project's folder has it (<see cref="AnnotationStore"/>): for each
+    /// PDF with any, annotations/&lt;its id&gt;/ink/page-&lt;n&gt;.isf.</item>
     /// </list>
     /// Anything else in the zip, and anything in the JSON this version doesn't know, is ignored, so later versions can add
     /// to the layout without older ones refusing their files. A change older versions couldn't read raises FormatVersion.
@@ -51,9 +54,8 @@ namespace Sheet_Music_App.Storage
         private const long MaxJsonLength = 16 * 1024 * 1024;
 
         // As the project's own project.json is written.
-        private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
-        private sealed class Manifest
+        internal sealed class Manifest
         {
             public string Format { get; set; } = string.Empty;
             public int FormatVersion { get; set; }
@@ -113,6 +115,16 @@ namespace Sheet_Music_App.Storage
                 }
             }
 
+            // The annotations of the PDFs going in (the ink of every page with any).
+            var annotationFiles = new List<(string EntryName, string SourcePath)>();
+            foreach (var pdfId in project.Pieces.SelectMany(p => p.Pdfs).Select(p => p.Id).Distinct())
+            {
+                foreach (var page in AnnotationStore.AnnotatedPages(projectFolder, pdfId))
+                {
+                    annotationFiles.Add((InkEntryName(pdfId, page), AnnotationStore.InkFilePath(projectFolder, pdfId, page)));
+                }
+            }
+
             var tempPath = destinationPath + ".tmp";
             try
             {
@@ -120,12 +132,24 @@ namespace Sheet_Music_App.Storage
                 using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
                 {
                     WriteJsonEntry(zip, ManifestEntryName,
-                        new Manifest { Format = FormatName, FormatVersion = FormatVersion, Exported = DateTime.UtcNow });
-                    WriteJsonEntry(zip, ProjectEntryName, project);
+                        new Manifest { Format = FormatName, FormatVersion = FormatVersion, Exported = DateTime.UtcNow },
+                        AppJsonContext.Default.Manifest);
+                    WriteJsonEntry(zip, ProjectEntryName, project, AppJsonContext.Default.Project);
                     foreach (var (entryName, sourcePath) in pdfFiles)
                     {
                         // PDFs are compressed already: compressing them again takes time and saves next to nothing.
                         zip.CreateEntryFromFile(sourcePath, entryName, CompressionLevel.NoCompression);
+                    }
+                    foreach (var (entryName, sourcePath) in annotationFiles)
+                    {
+                        // (A page's ink can't have gone since it was listed but, if it has, it's just left out.)
+                        try
+                        {
+                            zip.CreateEntryFromFile(sourcePath, entryName, CompressionLevel.Optimal);
+                        }
+                        catch (FileNotFoundException)
+                        {
+                        }
                     }
                 }
                 File.Move(tempPath, destinationPath, overwrite: true);
@@ -141,10 +165,10 @@ namespace Sheet_Music_App.Storage
             return new ProjectExportResult(missing);
         }
 
-        private static void WriteJsonEntry<T>(ZipArchive zip, string entryName, T value)
+        private static void WriteJsonEntry<T>(ZipArchive zip, string entryName, T value, JsonTypeInfo<T> typeInfo)
         {
             using var entryStream = zip.CreateEntry(entryName, CompressionLevel.Optimal).Open();
-            JsonSerializer.Serialize(entryStream, value, WriteOptions);
+            JsonSerializer.Serialize(entryStream, value, typeInfo);
         }
 
         #endregion
@@ -186,7 +210,8 @@ namespace Sheet_Music_App.Storage
             // (Not saved yet, so this is the folder CreateProjectAsync will write its project.json to.)
             var folder = storage.GetProjectFolderPath(project);
             if (Directory.Exists(folder)) throw new IOException($"There's already a folder called “{Path.GetFileName(folder)}”.");
-            EnsureFreeSpace(folder, contents.PdfBytes);
+            var annotations = AnnotationEntries(entries, project);
+            EnsureFreeSpace(folder, contents.PdfBytes + annotations.Sum(a => a.Entry.Length));
 
             try
             {
@@ -200,6 +225,22 @@ namespace Sheet_Music_App.Storage
                     namesInUse.Add(fileName);
                     ExtractPdf(entries[PdfEntryName(pdf.FileName)], Path.Combine(pdfsFolder, fileName));
                     pdf.FileName = fileName;
+                }
+
+                // The annotations, filed under the same PDF ids (which an import keeps). A page's ink that's damaged is
+                // left out, rather than the whole project.
+                foreach (var (pdfId, page, entry) in annotations)
+                {
+                    var target = AnnotationStore.InkFilePath(folder, pdfId, page);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    try
+                    {
+                        ExtractPdf(entry, target);
+                    }
+                    catch (ProjectArchiveException)
+                    {
+                        TryDeleteFile(target);
+                    }
                 }
 
                 await storage.CreateProjectAsync(project);
@@ -239,9 +280,35 @@ namespace Sheet_Music_App.Storage
 
         private static string PdfEntryName(string fileName) => PdfsFolderName + "/" + fileName;
 
+        private static string InkEntryName(Guid pdfId, int page) =>
+            $"{AnnotationStore.FolderName}/{pdfId:D}/{AnnotationStore.InkFolderName}/{AnnotationStore.InkFileName(page)}";
+
+        /// <summary>
+        /// The ink in the zip for the project's PDFs: only entries named just as the export names them
+        /// (annotations/&lt;id&gt;/ink/page-&lt;n&gt;.isf), for a PDF the project has and a page it could have, and no
+        /// bigger than the app would write. Anything else under annotations/ is ignored.
+        /// </summary>
+        private static List<(Guid PdfId, int Page, ZipArchiveEntry Entry)> AnnotationEntries(Dictionary<string, ZipArchiveEntry> entries, Project project)
+        {
+            var pdfIds = project.Pieces.SelectMany(p => p.Pdfs).Select(p => p.Id).ToHashSet();
+            var found = new List<(Guid, int, ZipArchiveEntry)>();
+            var seen = new HashSet<(Guid, int)>();
+            foreach (var (name, entry) in entries)
+            {
+                var parts = name.Split('/');
+                if (parts.Length != 4 || !string.Equals(parts[0], AnnotationStore.FolderName, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(parts[2], AnnotationStore.InkFolderName, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!Guid.TryParseExact(parts[1], "D", out var pdfId) || !pdfIds.Contains(pdfId)) continue;
+                if (AnnotationStore.PageFromInkFileName(parts[3]) is not int page) continue;
+                if (entry.Length <= 0 || entry.Length > AnnotationStore.MaxInkFileLength || !seen.Add((pdfId, page))) continue;
+                found.Add((pdfId, page, entry));
+            }
+            return found;
+        }
+
         private static ProjectArchiveContents Read(Dictionary<string, ZipArchiveEntry> entries)
         {
-            var manifest = ReadJsonEntry<Manifest>(entries, ManifestEntryName);
+            var manifest = ReadJsonEntry(entries, ManifestEntryName, AppJsonContext.Default.Manifest);
             if (manifest == null || manifest.Format != FormatName || manifest.FormatVersion < 1) throw NotAProjectFile();
             if (manifest.FormatVersion > FormatVersion)
             {
@@ -249,7 +316,7 @@ namespace Sheet_Music_App.Storage
                     "This project was exported from a newer version of Sheet Music App. Update the app to import it.");
             }
 
-            var project = ReadJsonEntry<Project>(entries, ProjectEntryName)
+            var project = ReadJsonEntry(entries, ProjectEntryName, AppJsonContext.Default.Project)
                 ?? throw Damaged("Its project details are missing or can't be read.");
 
             // What the app expects to be there always is, even if the file left it out.
@@ -278,13 +345,13 @@ namespace Sheet_Music_App.Storage
         }
 
         /// <summary>A JSON file in the zip, or null if it isn't there or can't be read.</summary>
-        private static T? ReadJsonEntry<T>(Dictionary<string, ZipArchiveEntry> entries, string name) where T : class
+        private static T? ReadJsonEntry<T>(Dictionary<string, ZipArchiveEntry> entries, string name, JsonTypeInfo<T> typeInfo) where T : class
         {
             if (!entries.TryGetValue(name, out var entry) || entry.Length > MaxJsonLength) return null;
             try
             {
                 using var stream = entry.Open();
-                return JsonSerializer.Deserialize<T>(stream);
+                return JsonSerializer.Deserialize(stream, typeInfo);
             }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or NotSupportedException)
             {
@@ -379,7 +446,7 @@ namespace Sheet_Music_App.Storage
         #endregion
 
         internal static Project Clone(Project project) =>
-            JsonSerializer.Deserialize<Project>(JsonSerializer.Serialize(project))!;
+            JsonSerializer.Deserialize(JsonSerializer.Serialize(project, AppJsonContext.Default.Project), AppJsonContext.Default.Project)!;
 
         internal static string DisplayTitle(Piece piece) =>
             !string.IsNullOrWhiteSpace(piece.Title) ? piece.Title

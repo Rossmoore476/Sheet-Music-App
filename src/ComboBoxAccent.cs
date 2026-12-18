@@ -6,8 +6,8 @@ using Microsoft.UI.Xaml.Controls;
 namespace Sheet_Music_App
 {
     /// <summary>
-    /// Shows a ComboBox in the accent colour, as an accent button is (a project page's Open project), or as it normally
-    /// is. ComboBox has no accent style of its own, so its colours (AccentComboBoxResources.xaml) go in its resources,
+    /// Shows a ComboBox in the accent color, as an accent button is (a project page's Open project), or as it normally
+    /// is. ComboBox has no accent style of its own, so its colors (AccentComboBoxResources.xaml) go in its resources,
     /// where its template looks them up, and its template is applied again so that it does. (Not while its list is open:
     /// then once it has closed.)
     /// </summary>
@@ -17,7 +17,7 @@ namespace Sheet_Music_App
 
         private sealed class State
         {
-            // Its accent colours, while it shows them.
+            // Its accent colors, while it shows them.
             public ResourceDictionary? Resources;
             // Whether it should show them (once its list has closed).
             public bool Wanted;
@@ -66,7 +66,7 @@ namespace Sheet_Music_App
                 box.ClearValue(FrameworkElement.StyleProperty);
             }
 
-            // Its template again, which looks up the colours in its resources as it's applied.
+            // Its template again, which looks up the colors in its resources as it's applied.
             box.Template = null;
             box.ClearValue(Control.TemplateProperty);
         }

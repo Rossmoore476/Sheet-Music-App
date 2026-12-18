@@ -129,7 +129,7 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
-        /// A sort or filter that isn't the default shows in the accent colour (not Sort by while searching, when the
+        /// A sort or filter that isn't the default shows in the accent color (not Sort by while searching, when the
         /// results are in order of relevance), and Reset shows beside them.
         /// </summary>
         private void UpdateSortFilterLook()
@@ -589,8 +589,8 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
-        /// The welcome's colours, which go with its picture (ScoreDeskArt follows the theme itself). In high contrast, no
-        /// picture, no shadow, and the theme's own text colours.
+        /// The welcome's colors, which go with its picture (ScoreDeskArt follows the theme itself). In high contrast, no
+        /// picture, no shadow, and the theme's own text colors.
         /// </summary>
         private void ApplyWelcomeTheme()
         {
@@ -634,7 +634,7 @@ namespace Sheet_Music_App
         }
 
         // The user's first name, as Windows has it for their account. Asked for once, off the UI thread (for an account in
-        // an organisation, Windows may have to ask its server).
+        // an organization, Windows may have to ask its server).
         private static readonly Task<string?> s_firstName = Task.Run(FirstName);
 
         /// <summary>

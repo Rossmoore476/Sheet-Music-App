@@ -58,7 +58,10 @@ namespace Sheet_Music_App
             // Draw our own title bar (AppTitleBar), so it shows the window's Mica and follows the app theme.
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(AppTitleBar);
+            // The theme chosen last time, before anything's shown (and before the window buttons take their colors from it).
+            if (Content is FrameworkElement themed) themed.RequestedTheme = SavedTheme();
             UpdateCaptionButtons();
+            AppTitleBar.Loaded += (_, _) => UpdateTitleBarHeight();
             if (Content is FrameworkElement root)
             {
                 root.ActualThemeChanged += (_, _) => UpdateCaptionButtons();
@@ -73,6 +76,8 @@ namespace Sheet_Music_App
             // Populate project nav items dynamically from storage
             _startup = PopulateProjectNavItemsAsync();
             Closed += (_, _) => _closed = true;
+            // Annotations are saved a moment after each change: anything not saved yet is saved before the window goes.
+            AppWindow.Closing += AppWindow_Closing;
 
             // Wire up back handling and navigation tracking so the back button works between pages
             nvSample.BackRequested += NvSample_BackRequested;
@@ -132,6 +137,11 @@ namespace Sheet_Music_App
         /// </summary>
         public void CloseProjectFullscreen(string? thenShow = null)
         {
+            // Its annotations saved (anything changed in the last moment), and its Undo and Redo gone from the title bar.
+            if (FullscreenFrame.Content is ProjectFullscreenPage closing) _ = closing.CloseAnnotationsAsync();
+            SetUndoTarget(null);
+            ShowProjectTitle(null);
+
             // hide overlay and bring the navigation back
             FullscreenOverlay.Visibility = Visibility.Collapsed;
             FullscreenFrame.Content = null;
@@ -223,11 +233,194 @@ namespace Sheet_Music_App
         // Whether EnterPresentMode maximized the window, so ExitPresentMode knows to restore it.
         private bool _maximizedForPresent;
 
-        /// <summary>Sets the window title (taskbar, Alt+Tab) and the text in our title bar together.</summary>
+        // The page's title ("Home - Sheet Music App"), kept while a project is open over it, to go back to.
+        private string _pageTitle = "Sheet Music App";
+        // The open project, whose name is in the title bar.
+        private ProjectFullscreenPage? _titleProject;
+        // Escape was pressed in the title flyout: what was typed isn't saved.
+        private bool _titleEditCancelled;
+
+        /// <summary>
+        /// Sets the window title (taskbar, Alt+Tab) and the text in our title bar together. While a project is open, its
+        /// name takes their place (see <see cref="ShowProjectTitle"/>), and this one waits for it to close.
+        /// </summary>
         private void SetWindowTitle(string title)
         {
+            _pageTitle = title;
+            if (_titleProject != null) return;
             Title = title;
             AppTitleBar.Title = title;
+        }
+
+        /// <summary>
+        /// The open project's name in the title bar, after Undo and Redo, in place of the window's name (which the taskbar
+        /// still has); or, with null, back to the page's title.
+        /// </summary>
+        public void ShowProjectTitle(ProjectFullscreenPage? page, string? name = null)
+        {
+            _titleProject = page;
+            if (page == null || name == null)
+            {
+                _titleProject = null;
+                TitleProjectFlyout.Hide();
+                TitleProjectButton.Visibility = Visibility.Collapsed;
+                UpdateSaveState();
+                SetWindowTitle(_pageTitle);
+                UpdateTitleBarHeight();
+                return;
+            }
+            TitleProjectText.Text = name;
+            TitleProjectButton.Visibility = Visibility.Visible;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TitleProjectButton, $"{name}: change the project's title or description");
+            AppTitleBar.Title = string.Empty;
+            Title = name + " - Sheet Music App";
+            UpdateSaveState();
+            UpdateTitleBarHeight();
+        }
+
+        /// <summary>
+        /// The title bar's height: its standard height (32) with nothing but the window's name in it, and taller (40, set in
+        /// its resources) while a project is open, for Undo, Redo, the project's name and whether it's saved. The TitleBar
+        /// control would always be tall (it has a left header), so its height is set here. (The window buttons keep their
+        /// standard height: Windows' tall ones are 48.)
+        /// </summary>
+        private void UpdateTitleBarHeight()
+        {
+            var tall = _titleProject != null;
+            VisualStateManager.GoToState(AppTitleBar, tall ? "ExpandedHeight" : "CompactHeight", false);
+            AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
+        }
+
+        // What ShowSaveState was last told, and the timer that moves "Saved" on to "Last saved at …".
+        private bool _saving;
+        private DateTime? _lastSavedUtc;
+        private string? _saveError;
+        private DispatcherTimer? _saveStateTimer;
+
+        // How long "Saved" says just that, before it gives the time.
+        private static readonly TimeSpan RecentlySaved = TimeSpan.FromMinutes(2);
+
+        /// <summary>
+        /// Shows whether the open project is saved, after its name in the title bar: saving (a change waits to be saved),
+        /// a save that failed (<paramref name="error"/>, why), or when it was last saved.
+        /// </summary>
+        public void ShowSaveState(bool saving, DateTime? lastSavedUtc, string? error)
+        {
+            _saving = saving;
+            _lastSavedUtc = lastSavedUtc;
+            _saveError = error;
+            if (_saveStateTimer == null)
+            {
+                _saveStateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+                _saveStateTimer.Tick += (_, _) => UpdateSaveState();
+            }
+            UpdateSaveState();
+        }
+
+        private void UpdateSaveState()
+        {
+            if (_titleProject == null)
+            {
+                SaveStatePanel.Visibility = Visibility.Collapsed;
+                _saveStateTimer?.Stop();
+                return;
+            }
+            string text, tip;
+            if (_saving)
+            {
+                (text, tip) = ("Saving\u2026", "Saving your changes");
+            }
+            else if (_saveError != null)
+            {
+                (text, tip) = ("Not saved", "Couldn't save: " + _saveError + " It's tried again with your next change.");
+            }
+            else if (_lastSavedUtc is DateTime saved)
+            {
+                var local = saved.ToLocalTime();
+                var culture = System.Globalization.CultureInfo.CurrentCulture;
+                var at = local.Date == DateTime.Today ? local.ToString("t", culture) : local.ToString("MMM d, t", culture);
+                text = DateTime.UtcNow - saved < RecentlySaved ? "Saved" : "Last saved at " + at;
+                tip = "All changes saved. Last saved at " + at;
+            }
+            else
+            {
+                SaveStatePanel.Visibility = Visibility.Collapsed;
+                return;
+            }
+            var changed = SaveStatePanel.Visibility == Visibility.Visible && SaveStateText.Text != text;
+            SaveStateText.Text = text;
+            if (changed) SaveStateChangeStoryboard.Begin();
+            ToolTipService.SetToolTip(SaveStatePanel, tip);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SaveStatePanel, text);
+            SaveStatePanel.Visibility = Visibility.Visible;
+            // (Only "Saved" changes by itself, as time goes on.)
+            if (!_saving && _saveError == null) _saveStateTimer?.Start();
+            else _saveStateTimer?.Stop();
+        }
+
+        private void TitleProjectFlyout_Opening(object sender, object e)
+        {
+            _titleEditCancelled = false;
+            TitleProjectNameBox.Text = _titleProject?.ProjectName ?? string.Empty;
+            TitleProjectDescriptionBox.Text = _titleProject?.ProjectDescription ?? string.Empty;
+            // The project's copyright, as Copyright details has it (its level, or "Not set"; its notes, if any).
+            var level = ProjectCommands.CopyrightLevelText(_titleProject?.ProjectCopyrightLevel ?? CopyrightLevel.NotSet);
+            TitleCopyrightLevelText.Text = level.Length > 0 ? level : "Not set";
+            var details = _titleProject?.ProjectCopyrightDescription ?? string.Empty;
+            TitleCopyrightDetailsText.Text = details;
+            TitleCopyrightDetailsText.Visibility = details.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// Edit copyright level: the title and description as typed are saved first (as clicking off the flyout would),
+        /// then Copyright details opens, as on the project's page.
+        /// </summary>
+        private async void TitleEditCopyrightButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_titleProject is not { } page) return;
+            var name = TitleProjectNameBox.Text;
+            var description = TitleProjectDescriptionBox.Text;
+            // (Saved here, in turn, rather than as the flyout closes: one save at a time.)
+            _titleEditCancelled = true;
+            TitleProjectFlyout.Hide();
+            await SaveTitleEditsAsync(page, name, description);
+            await page.EditCopyrightAsync();
+        }
+
+        private void TitleProjectPanel_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (e.Key == Windows.System.VirtualKey.Escape)
+            {
+                // (Left for the flyout, which closes.)
+                _titleEditCancelled = true;
+            }
+            else if (e.Key == Windows.System.VirtualKey.Enter && ReferenceEquals(e.OriginalSource, TitleProjectNameBox))
+            {
+                // Enter in the title is done (the description takes it for a new line).
+                e.Handled = true;
+                TitleProjectFlyout.Hide();
+            }
+        }
+
+        /// <summary>Clicking off the flyout (or Enter in the title) saves what was typed; Escape doesn't.</summary>
+        private async void TitleProjectFlyout_Closed(object sender, object e)
+        {
+            if (_titleEditCancelled || _titleProject is not { } page) return;
+            await SaveTitleEditsAsync(page, TitleProjectNameBox.Text, TitleProjectDescriptionBox.Text);
+        }
+
+        private async System.Threading.Tasks.Task SaveTitleEditsAsync(ProjectFullscreenPage page, string name, string description)
+        {
+            // A project always has a name, so clearing it keeps the old one.
+            name = name.Trim();
+            if (name.Length == 0) name = page.ProjectName;
+            description = description.Trim();
+            if (name == page.ProjectName && description == page.ProjectDescription) return;
+            if (await page.SaveTitleAsync(name, description))
+            {
+                // The navigation pane lists projects by name.
+                await PopulateProjectNavItemsAsync(suppressNavigation: true);
+            }
         }
 
         /// <summary>
@@ -241,7 +434,7 @@ namespace Sheet_Music_App
             var theme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Light;
             var titleBar = AppWindow.TitleBar;
 
-            // Windows' own light or dark button colours (glyphs, hover, pressed, inactive).
+            // Windows' own light or dark button colors (glyphs, hover, pressed, inactive).
             titleBar.PreferredTheme = theme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
 
             if (_presenting)
@@ -258,7 +451,7 @@ namespace Sheet_Music_App
             }
             else
             {
-                // null leaves a colour to PreferredTheme.
+                // null leaves a color to PreferredTheme.
                 titleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
                 titleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
                 titleBar.ButtonForegroundColor = null;
@@ -269,6 +462,61 @@ namespace Sheet_Music_App
                 titleBar.ButtonInactiveForegroundColor = null;
             }
         }
+
+        #region Undo and Redo (title bar)
+
+        // The open project, whose annotations Undo and Redo work on; null while no project is open.
+        private ProjectFullscreenPage? _undoTarget;
+
+        /// <summary>
+        /// Shows Undo and Redo in the title bar for the open project (or hides them, with null). They're kept up to date
+        /// from its annotation history.
+        /// </summary>
+        public void SetUndoTarget(ProjectFullscreenPage? page)
+        {
+            if (_undoTarget?.AnnotationHistory is { } old) old.Changed -= AnnotationHistory_Changed;
+            _undoTarget = page;
+            if (page?.AnnotationHistory is { } history) history.Changed += AnnotationHistory_Changed;
+            UpdateUndoRedo();
+        }
+
+        private void AnnotationHistory_Changed(object? sender, EventArgs e) => UpdateUndoRedo();
+
+        private void UpdateUndoRedo()
+        {
+            var history = _undoTarget?.AnnotationHistory;
+            TitleUndoRedoPanel.Visibility = history != null ? Visibility.Visible : Visibility.Collapsed;
+            if (history == null) return;
+            TitleUndoButton.IsEnabled = history.CanUndo;
+            TitleRedoButton.IsEnabled = history.CanRedo;
+            ToolTipService.SetToolTip(TitleUndoButton, history.UndoName is string undo ? $"Undo {undo} (Ctrl+Z)" : "Undo (Ctrl+Z)");
+            ToolTipService.SetToolTip(TitleRedoButton, history.RedoName is string redo ? $"Redo {redo} (Ctrl+Y)" : "Redo (Ctrl+Y)");
+        }
+
+        private void TitleUndoButton_Click(object sender, RoutedEventArgs e) => _undoTarget?.UndoAnnotation();
+
+        private void TitleRedoButton_Click(object sender, RoutedEventArgs e) => _undoTarget?.RedoAnnotation();
+
+        // Closing once the annotations are saved (Closing is cancelled until then).
+        private bool _closingAfterSave;
+
+        private async void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
+        {
+            if (_closingAfterSave || FullscreenFrame.Content is not ProjectFullscreenPage page || !page.HasUnsavedAnnotations) return;
+            args.Cancel = true;
+            _closingAfterSave = true;
+            try
+            {
+                await page.FlushAnnotationsAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("Couldn't save the annotations before closing: " + ex);
+            }
+            Close();
+        }
+
+        #endregion
 
         /// <summary>
         /// Gives the whole window to the present view: the title bar goes, so the page fills the window
@@ -299,6 +547,7 @@ namespace Sheet_Music_App
             AppTitleBar.Visibility = Visibility.Visible;
             SetTitleBar(AppTitleBar);
             UpdateCaptionButtons();
+            UpdateTitleBarHeight();
 
             // Leave it alone if the user un-maximized it themselves while presenting.
             if (_maximizedForPresent && AppWindow.Presenter is OverlappedPresenter presenter && presenter.State == OverlappedPresenterState.Maximized)
@@ -476,13 +725,26 @@ namespace Sheet_Music_App
             if (row.IsCounting) _ = CountNavPagesAsync(new[] { row });
         }
 
+        /// <summary>Settings > Theme: light, dark, or Windows' own (Default), kept for next time.</summary>
         public void ApplyTheme(ElementTheme theme)
         {
             if (this.Content is FrameworkElement root)
             {
                 root.RequestedTheme = theme;
             }
+            var saved = theme == ElementTheme.Default ? null : theme.ToString();
+            if (AppSettings.Current.Theme == saved) return;
+            AppSettings.Current.Theme = saved;
+            AppSettings.Current.Save();
         }
+
+        /// <summary>The theme chosen in Settings last time, if one was (otherwise Windows' own).</summary>
+        private static ElementTheme SavedTheme() => AppSettings.Current.Theme switch
+        {
+            nameof(ElementTheme.Light) => ElementTheme.Light,
+            nameof(ElementTheme.Dark) => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
 
         // AppSettings.NavigationStyle for the navigation along the top (anything else is down the left).
         private const string TopNavigationStyle = "Top";

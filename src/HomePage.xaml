@@ -351,7 +351,7 @@
                     <!-- Filter by and Sort by, as in Windows Settings' Installed apps: an icon, a label and the choice.
                          Fixed widths, so a choice doesn't move what's beside it. The choices are remembered, and the
                          navigation pane's list of projects follows them too (ProjectListOptions). One that isn't the
-                         default is in the accent colour, and Reset shows beside them. While searching, the results are in
+                         default is in the accent color, and Reset shows beside them. While searching, the results are in
                          order of relevance: Sort by says so, and can't be changed. When the page is too narrow for them
                          side by side, ArrangeSortFilter puts Sort by and Reset under Filter by. -->
                     <Grid x:Name="SortFilterPanel" Grid.Row="1" Grid.ColumnSpan="3" ColumnSpacing="16"

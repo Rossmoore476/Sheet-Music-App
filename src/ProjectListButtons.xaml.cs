@@ -28,7 +28,7 @@ namespace Sheet_Music_App
         private void Options_Changed(object? sender, EventArgs e) => Update();
 
         /// <summary>
-        /// Filter by and Sort by in the accent colour when they're not the default, and saying what they're set to
+        /// Filter by and Sort by in the accent color when they're not the default, and saying what they're set to
         /// (their tooltips). Reset while either isn't the default, as on Home.
         /// </summary>
         private void Update()

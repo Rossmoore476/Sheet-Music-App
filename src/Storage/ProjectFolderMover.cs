@@ -141,7 +141,7 @@ namespace Sheet_Music_App.Storage
             try
             {
                 var json = File.ReadAllText(Path.Combine(projectFolder, LocalFolderStorage.ProjectFileName));
-                var name = JsonSerializer.Deserialize<Project>(json)?.Name;
+                var name = JsonSerializer.Deserialize(json, AppJsonContext.Default.Project)?.Name;
                 if (!string.IsNullOrWhiteSpace(name)) return name;
             }
             catch

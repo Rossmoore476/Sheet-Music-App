@@ -99,8 +99,9 @@ namespace Sheet_Music_App
                 PdfExportResult result;
                 try
                 {
-                    // (Drawings and annotations, once there are any, go in here: an IExportedPageOverlay draws them on.)
-                    result = await ProjectPdfExport.ExportAsync(project, projectFolder, destination);
+                    // With the annotations drawn into the pages (read off the UI thread: there may be many).
+                    var annotations = await Task.Run(() => AnnotationPdfOverlay.LoadAsync(project, projectFolder));
+                    result = await ProjectPdfExport.ExportAsync(project, projectFolder, destination, annotations.IsEmpty ? null : annotations);
                 }
                 catch (Exception ex)
                 {

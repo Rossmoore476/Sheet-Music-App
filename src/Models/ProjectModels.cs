@@ -17,7 +17,7 @@ namespace Sheet_Music_App.Models
         public List<Piece> Pieces { get; set; } = new List<Piece>();
         /// <summary>Whether the project's music is copyrighted or free to share, as the user says (Copyright details).</summary>
         public CopyrightLevel CopyrightLevel { get; set; }
-        /// <summary>The user's notes on the copyright: who holds it, the licence, where the music came from. Empty if none.</summary>
+        /// <summary>The user's notes on the copyright: who holds it, the license, where the music came from. Empty if none.</summary>
         public string CopyrightDescription { get; set; } = string.Empty;
         public StorageInfo Storage { get; set; } = new StorageInfo();
         public int Version { get; set; } = 1;
@@ -33,12 +33,12 @@ namespace Sheet_Music_App.Models
     /// A project's copyright, as the user sets it in Copyright details. Saved by name (so project.json reads
     /// "PublicDomain", and the order can change); projects saved before it existed are <see cref="NotSet"/>.
     /// </summary>
-    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonConverter(typeof(JsonStringEnumConverter<CopyrightLevel>))]
     public enum CopyrightLevel
     {
         NotSet,
         PublicDomain,
-        /// <summary>Copyrighted, but free to share under a licence such as Creative Commons.</summary>
+        /// <summary>Copyrighted, but free to share under a license such as Creative Commons.</summary>
         OpenlyLicensed,
         Copyrighted,
     }
@@ -89,14 +89,5 @@ namespace Sheet_Music_App.Models
         public DateTime? LastOpened { get; set; }
         public string Provider { get; set; } = string.Empty;
         public string Location { get; set; } = string.Empty;
-    }
-
-    public class AnnotationMetadata
-    {
-        public Guid Id { get; set; } = Guid.NewGuid();
-        public int PageNumber { get; set; }
-        public DateTime Created { get; set; } = DateTime.UtcNow;
-        public DateTime Modified { get; set; } = DateTime.UtcNow;
-        public string Author { get; set; } = string.Empty;
     }
 }

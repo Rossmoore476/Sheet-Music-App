@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A ComboBox in the accent colour, as an accent button (AccentButtonStyle) is: its fill and text when it's left alone
-     (AccentComboBoxStyle), and when it's hovered, pressed or focused (the colours its template looks up). See
-     ComboBoxAccent, which puts these in a ComboBox's own resources. All three themes are given, so the colours follow
+<!-- A ComboBox in the accent color, as an accent button (AccentButtonStyle) is: its fill and text when it's left alone
+     (AccentComboBoxStyle), and when it's hovered, pressed or focused (the colors its template looks up). See
+     ComboBoxAccent, which puts these in a ComboBox's own resources. All three themes are given, so the colors follow
      the app's theme when it's switched while running.
      AccentComboBoxStyle is based on the standard style: a ComboBox's own Style takes the place of the standard one
      rather than adding to it, and what's left underneath has no rounded corners (CornerRadius 0, not 4). -->
@@ -41,7 +41,7 @@
             <StaticResource x:Key="ComboBoxDropDownGlyphForegroundFocused" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
             <StaticResource x:Key="ComboBoxDropDownGlyphForegroundFocusedPressed" ResourceKey="TextOnAccentFillColorSecondaryBrush" />
         </ResourceDictionary>
-        <!-- High contrast: the system's highlight colours, as an accent button has. -->
+        <!-- High contrast: the system's highlight colors, as an accent button has. -->
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />

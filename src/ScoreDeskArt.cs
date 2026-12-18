@@ -43,7 +43,7 @@ namespace Sheet_Music_App
         private static readonly Point Pivot = new(784, 408);
         private const double FanRadius = 228;
 
-        /// <summary>A theme's colours. The pages' ink is black in both (the paper is light in both).</summary>
+        /// <summary>A theme's colors. The pages' ink is black in both (the paper is light in both).</summary>
         private sealed record Palette(
             Color Ground1, Color Ground2, Color Paper1, Color Paper2,
             Color Shadow, float ShadowOpacity,
@@ -64,26 +64,19 @@ namespace Sheet_Music_App
 
         private static readonly Color LampColor = Rgb(0xFFD7A0), NightColor = Rgb(0x05070F);
 
-        /// <summary>The welcome's heading and subtitle colours, to go with the picture in this theme.</summary>
+        /// <summary>The welcome's heading and subtitle colors, to go with the picture in this theme.</summary>
         public static (Color Heading, Color Subtitle) TextColors(bool dark) =>
             dark ? (Dark.Heading, Dark.Subtitle) : (Light.Heading, Light.Subtitle);
 
         private readonly LinearGradientBrush _ground = Gradient(new Point(0, 0), new Point(1, 1), 0, 1);
         private readonly LinearGradientBrush _paper = Gradient(new Point(0, 0), new Point(1, 1), 0, 1);
-        private readonly RadialGradientBrush _lamp = new()
-        {
-            MappingMode = BrushMappingMode.Absolute,
-            Center = new Point(720, 0),
-            GradientOrigin = new Point(720, 0),
-            RadiusX = 340,
-            RadiusY = 340,
-        };
-        private readonly RadialGradientBrush _vignette = new()
-        {
-            MappingMode = BrushMappingMode.Absolute,
-            RadiusX = 600,
-            RadiusY = 600,
-        };
+        // The lamp's glow and the vignette (dark theme). Radial gradients are drawn by the compositor, which doesn't see a
+        // change to a gradient stop's color, so each is made anew for a theme (ApplyTheme) and, the vignette, for where it's
+        // centred (FitStage): changed in place, the dark theme's vignette stayed in the light theme.
+        private readonly Rectangle _lamp = new() { Width = ArtWidth, Height = ArtHeight };
+        private readonly Rectangle _vignette = new();
+        private Palette? _palette;
+        private Point _vignetteCenter = new(740, 30);
 
         private readonly Canvas _stage = new();
         private readonly Canvas _art = new() { Width = ArtWidth, Height = ArtHeight };
@@ -100,13 +93,6 @@ namespace Sheet_Music_App
             IsHitTestVisible = false;
             AutomationProperties.SetAccessibilityView(this, AccessibilityView.Raw);
 
-            _lamp.GradientStops.Add(new GradientStop { Offset = 0 });
-            _lamp.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(0, LampColor.R, LampColor.G, LampColor.B) });
-            var clear = Color.FromArgb(0, NightColor.R, NightColor.G, NightColor.B);
-            _vignette.GradientStops.Add(new GradientStop { Offset = 0, Color = clear });
-            _vignette.GradientStops.Add(new GradientStop { Offset = 0.45, Color = clear });
-            _vignette.GradientStops.Add(new GradientStop { Offset = 1 });
-
             // The desk, with a fine grain; then the picture, placed against the right and bottom edges (FitStage); then
             // the vignette (dark theme). (The grain and the picture are on canvases, so the banner is the size its text
             // makes it, not theirs.)
@@ -115,12 +101,12 @@ namespace Sheet_Music_App
             grainLayer.Children.Add(_grain);
             Children.Add(grainLayer);
             Children.Add(_stage);
-            Children.Add(new Rectangle { Fill = _vignette });
+            Children.Add(_vignette);
             _stage.Children.Add(_art);
             _art.RenderTransform = _scale;
             _grain.Source = Grain();
 
-            _art.Children.Add(new Rectangle { Width = ArtWidth, Height = ArtHeight, Fill = _lamp });
+            _art.Children.Add(_lamp);
             _art.Children.Add(_fan);
             // The fan, back to front: the side pages, then the middle one over both.
             _leftPage = AddPage("HolstPlanets-p77.png", -40);
@@ -157,7 +143,12 @@ namespace Sheet_Music_App
             _clip.Size = new Vector2((float)width, (float)height);
             Canvas.SetLeft(_art, width - ArtWidth);
             Canvas.SetTop(_art, height - ArtHeight);
-            _vignette.Center = _vignette.GradientOrigin = new Point(width - (ArtWidth - 740), 30);
+            var center = new Point(width - (ArtWidth - 740), 30);
+            if (center != _vignetteCenter)
+            {
+                _vignetteCenter = center;
+                PaintVignette();
+            }
 
             var room = width - _textRight - TextGap;
             var left = room >= FullReach - MaxSlide;
@@ -177,14 +168,49 @@ namespace Sheet_Music_App
             _ground.GradientStops[1].Color = p.Ground2;
             _paper.GradientStops[0].Color = p.Paper1;
             _paper.GradientStops[1].Color = p.Paper2;
-            _lamp.GradientStops[0].Color = WithOpacity(LampColor, p.LampOpacity);
-            _vignette.GradientStops[2].Color = WithOpacity(NightColor, p.VignetteOpacity);
+            _palette = p;
+            var lamp = new RadialGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute,
+                Center = new Point(720, 0),
+                GradientOrigin = new Point(720, 0),
+                RadiusX = 340,
+                RadiusY = 340,
+            };
+            lamp.GradientStops.Add(new GradientStop { Offset = 0, Color = WithOpacity(LampColor, p.LampOpacity) });
+            lamp.GradientStops.Add(new GradientStop { Offset = 1, Color = WithOpacity(LampColor, 0) });
+            // (None at all where there's no glow: the light theme.)
+            _lamp.Fill = p.LampOpacity > 0 ? lamp : null;
+            PaintVignette();
             _grain.Opacity = p.GrainOpacity;
             foreach (var shadow in _shadows)
             {
                 shadow.Color = p.Shadow;
                 shadow.Opacity = p.ShadowOpacity;
             }
+        }
+
+        /// <summary>The vignette, darkening the desk's far edges away from the lamp: in the dark theme only.</summary>
+        private void PaintVignette()
+        {
+            if (_palette is not { VignetteOpacity: > 0 } p)
+            {
+                _vignette.Fill = null;
+                return;
+            }
+            var vignette = new RadialGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute,
+                Center = _vignetteCenter,
+                GradientOrigin = _vignetteCenter,
+                RadiusX = 600,
+                RadiusY = 600,
+            };
+            var clear = WithOpacity(NightColor, 0);
+            vignette.GradientStops.Add(new GradientStop { Offset = 0, Color = clear });
+            vignette.GradientStops.Add(new GradientStop { Offset = 0.45, Color = clear });
+            vignette.GradientStops.Add(new GradientStop { Offset = 1, Color = WithOpacity(NightColor, p.VignetteOpacity) });
+            _vignette.Fill = vignette;
         }
 
         #region Drawing

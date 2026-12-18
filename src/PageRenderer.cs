@@ -20,9 +20,10 @@ namespace Sheet_Music_App
     /// </summary>
     internal sealed class DocumentPage
     {
-        public DocumentPage(WinPdf.PdfDocument pdf, uint pageIndex, Piece piece, Size size, FrameworkElement card, Image image, ProgressRing loadingRing)
+        public DocumentPage(WinPdf.PdfDocument pdf, Guid pdfId, uint pageIndex, Piece piece, Size size, FrameworkElement card, Image image, ProgressRing loadingRing)
         {
             Pdf = pdf;
+            PdfId = pdfId;
             PageIndex = pageIndex;
             Piece = piece;
             Size = size;
@@ -32,6 +33,8 @@ namespace Sheet_Music_App
         }
 
         public WinPdf.PdfDocument Pdf { get; }
+        /// <summary>The id of its PDF in the project (<see cref="Models.PdfDocument.Id"/>): what its annotations are filed under.</summary>
+        public Guid PdfId { get; }
         /// <summary>The page's index in its PDF (from 0).</summary>
         public uint PageIndex { get; }
         public Piece Piece { get; }
@@ -41,6 +44,8 @@ namespace Sheet_Music_App
         public FrameworkElement Card { get; }
         public Image Image { get; }
         public ProgressRing LoadingRing { get; }
+        /// <summary>The page's ink, over its picture.</summary>
+        public Ink.PageInkLayer? InkLayer { get; set; }
 
         /// <summary>The page as rendered, compressed (PNG): sheet music is mostly white, so a few hundred KB.</summary>
         internal byte[]? Encoded;

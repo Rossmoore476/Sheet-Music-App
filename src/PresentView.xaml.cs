@@ -23,7 +23,7 @@ namespace Sheet_Music_App
     public sealed partial class PresentView : UserControl
     {
         /// <summary>
-        /// Solid colours for the controls drawn over the page: this view's Back button and the window's
+        /// Solid colors for the controls drawn over the page: this view's Back button and the window's
         /// caption buttons (MainWindow applies these to them too), so the two corners match.
         /// </summary>
         internal readonly record struct ChromeColors(
@@ -34,7 +34,7 @@ namespace Sheet_Music_App
             Color ForegroundPressed,
             Color ForegroundInactive);
 
-        // Rest colours are the Windows 11 window background for each theme; hover and pressed step
+        // Rest colors are the Windows 11 window background for each theme; hover and pressed step
         // further from it so the change is easy to see.
         private static readonly ChromeColors LightChrome = new(
             Background: Color.FromArgb(0xFF, 0xF3, 0xF3, 0xF3),
@@ -55,7 +55,7 @@ namespace Sheet_Music_App
         internal static ChromeColors GetChromeColors(ElementTheme theme) =>
             theme == ElementTheme.Dark ? DarkChrome : LightChrome;
 
-        // The Back button's brushes. Kept as the same instances and recoloured on theme changes, since
+        // The Back button's brushes. Kept as the same instances and recolored on theme changes, since
         // its template holds on to them for the hover and pressed states.
         private readonly SolidColorBrush _backBackground = new();
         private readonly SolidColorBrush _backBackgroundPointerOver = new();
@@ -67,6 +67,7 @@ namespace Sheet_Music_App
         // it's in).
         private int _pageCount;
         private Func<int, ImageSource?> _pageImage = _ => null;
+        private Func<int, UIElement?> _pageInk = _ => null;
         private Func<int, bool> _isPageLoading = _ => false;
 
         // Two pages side by side (if there are two).
@@ -122,12 +123,14 @@ namespace Sheet_Music_App
         /// <summary>Starts at the whole of <paramref name="startPage"/> (with the page after it, two at a time).</summary>
         /// <param name="pageCount">How many pages the document has.</param>
         /// <param name="pageImage">A page's picture (from 0), or null if it isn't rendered yet.</param>
+        /// <param name="pageInk">A page's ink to show over it (at the page's size, in DIPs), or null if it has none.</param>
         /// <param name="isPageLoading">Whether a page is still on its way (rather than one that couldn't be rendered).</param>
         /// <param name="twoPages">Two pages side by side (if there are two), rather than one.</param>
-        public void Show(int pageCount, Func<int, ImageSource?> pageImage, Func<int, bool> isPageLoading, int startPage, bool twoPages)
+        public void Show(int pageCount, Func<int, ImageSource?> pageImage, Func<int, UIElement?> pageInk, Func<int, bool> isPageLoading, int startPage, bool twoPages)
         {
             _pageCount = pageCount;
             _pageImage = pageImage;
+            _pageInk = pageInk;
             _isPageLoading = isPageLoading;
             _twoPages = twoPages && pageCount > 1;
             _position = _twoPages
@@ -141,11 +144,13 @@ namespace Sheet_Music_App
         {
             _pageCount = 0;
             _pageImage = _ => null;
+            _pageInk = _ => null;
             _isPageLoading = _ => false;
             LowerPageImage.Source = null;
             UpperPageImage.Source = null;
             LeftPageImage.Source = null;
             RightPageImage.Source = null;
+            LowerPageInk.Child = UpperPageInk.Child = LeftPageInk.Child = RightPageInk.Child = null;
             _atEnd = false;
             LastPageNote.Opacity = 0;
         }
@@ -179,6 +184,7 @@ namespace Sheet_Music_App
             UpdatePageNumber();
             TwoPagesPanel.Visibility = _twoPages ? Visibility.Visible : Visibility.Collapsed;
             LowerPageImage.Visibility = _twoPages ? Visibility.Collapsed : Visibility.Visible;
+            LowerPageInk.Visibility = LowerPageImage.Visibility;
             if (_twoPages)
             {
                 UpdateTwoPages();
@@ -188,11 +194,14 @@ namespace Sheet_Music_App
             var page = CurrentPage;
             var lower = page < _pageCount ? _pageImage(page) : null;
             LowerPageImage.Source = lower;
+            LowerPageInk.Child = lower != null ? _pageInk(page) : null;
 
             var halfTurn = IsHalfTurn;
             var upper = halfTurn ? _pageImage(page + 1) : null;
             UpperPageImage.Source = upper;
             UpperPageImage.Visibility = halfTurn ? Visibility.Visible : Visibility.Collapsed;
+            UpperPageInk.Child = upper != null ? _pageInk(page + 1) : null;
+            UpperPageInk.Visibility = UpperPageImage.Visibility;
             HalfTurnDivider.Visibility = halfTurn ? Visibility.Visible : Visibility.Collapsed;
 
             // Turned faster than the pages rendered: a ring until they're in.
@@ -252,14 +261,18 @@ namespace Sheet_Music_App
         {
             UpperPageImage.Visibility = Visibility.Collapsed;
             HalfTurnDivider.Visibility = Visibility.Collapsed;
+            UpperPageInk.Visibility = Visibility.Collapsed;
             LowerPageImage.Source = null;
             UpperPageImage.Source = null;
+            LowerPageInk.Child = UpperPageInk.Child = null;
 
             var (left, right) = TwoPagesShown();
             var leftImage = _pageImage(left);
             var rightImage = _pageImage(right);
             LeftPageImage.Source = leftImage;
             RightPageImage.Source = rightImage;
+            LeftPageInk.Child = leftImage != null ? _pageInk(left) : null;
+            RightPageInk.Child = rightImage != null ? _pageInk(right) : null;
 
             var waiting = (leftImage == null && _isPageLoading(left)) || (rightImage == null && _isPageLoading(right));
             PageLoadingRing.IsActive = waiting;
@@ -275,6 +288,8 @@ namespace Sheet_Music_App
             {
                 LowerPageImage.Clip = null;
                 UpperPageImage.Clip = null;
+                LowerPageInk.Clip = null;
+                UpperPageInk.Clip = null;
                 return;
             }
 
@@ -285,6 +300,8 @@ namespace Sheet_Music_App
 
             LowerPageImage.Clip = new RectangleGeometry { Rect = new Rect(0, lowerHeight / 2, lowerWidth, lowerHeight / 2) };
             UpperPageImage.Clip = new RectangleGeometry { Rect = new Rect(0, 0, upperWidth, upperHeight / 2) };
+            LowerPageInk.Clip = new RectangleGeometry { Rect = new Rect(0, LowerPageInk.ActualHeight / 2, LowerPageInk.ActualWidth, LowerPageInk.ActualHeight / 2) };
+            UpperPageInk.Clip = new RectangleGeometry { Rect = new Rect(0, 0, UpperPageInk.ActualWidth, UpperPageInk.ActualHeight / 2) };
             HalfTurnDivider.Width = Math.Max(lowerWidth, upperWidth);
         }
 
@@ -369,7 +386,7 @@ namespace Sheet_Music_App
             BackButton.Resources["ButtonBorderBrushPressed"] = transparent;
         }
 
-        /// <summary>Recolours the Back button for the current light or dark theme.</summary>
+        /// <summary>Recolors the Back button for the current light or dark theme.</summary>
         private void UpdateChromeColors()
         {
             var colors = GetChromeColors(ActualTheme);

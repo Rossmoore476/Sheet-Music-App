@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using Sheet_Music_App.Ink;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -49,6 +51,18 @@ namespace Sheet_Music_App.Storage
 
         /// <summary>Where the navigation is (Settings > Navigation): down the left (null or "Left") or along the "Top".</summary>
         public string? NavigationStyle { get; set; }
+
+        /// <summary>The app's theme (Settings > Theme): "Light", "Dark", or null for Windows' own.</summary>
+        public string? Theme { get; set; }
+
+        /// <summary>The pens on the Draw tab, in order, or null for the ones a new user starts with (PenPreset.Defaults).</summary>
+        public List<PenPreset>? Pens { get; set; }
+
+        /// <summary>The Draw tab's highlighter, or null for the yellow one a new user starts with.</summary>
+        public PenPreset? Highlighter { get; set; }
+
+        /// <summary>Whether a finger draws on the music (Draw > Draw with touch) rather than scrolling it.</summary>
+        public bool DrawWithTouch { get; set; }
 
         /// <summary>The settings, loaded from disk the first time they're needed.</summary>
         public static AppSettings Current => _current ??= Load();
@@ -111,7 +125,7 @@ namespace Sheet_Music_App.Storage
             {
                 Directory.CreateDirectory(DefaultLocalRoot);
                 var temp = SettingsFilePath + ".tmp";
-                File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+                File.WriteAllText(temp, JsonSerializer.Serialize(this, AppJsonContext.Default.AppSettings));
                 File.Move(temp, SettingsFilePath, true);
             }
             catch (Exception ex)
@@ -127,7 +141,7 @@ namespace Sheet_Music_App.Storage
             {
                 if (File.Exists(SettingsFilePath))
                 {
-                    return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsFilePath)) ?? new AppSettings();
+                    return JsonSerializer.Deserialize(File.ReadAllText(SettingsFilePath), AppJsonContext.Default.AppSettings) ?? new AppSettings();
                 }
             }
             catch (Exception ex)
