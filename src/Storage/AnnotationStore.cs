@@ -26,9 +26,8 @@ namespace Sheet_Music_App.Storage
     /// range shown, so hiding a piece or trimming its pages hides its annotations without losing them.
     /// </summary>
     /// <remarks>
-    /// Changes are saved by themselves, a moment after the last one (<see cref="SaveDelay"/>), and straight away by
-    /// <see cref="FlushAsync"/> (before the project closes, the app closes, or the project is exported, printed or
-    /// presented). Each file is written whole under another name first, then moved into place, so a crash never leaves
+    /// With AutoSave on (<see cref="AppSettings.AutoSave"/>), changes are saved by themselves, a moment after the last one
+    /// (<see cref="SaveDelay"/>). With it off they wait for <see cref="FlushAsync"/>: the user saving. Each file is written whole under another name first, then moved into place, so a crash never leaves
     /// half a file. A file that can't be read is left as it is (the page shows no ink) unless the page is drawn on.
     /// </remarks>
     public sealed class AnnotationStore
@@ -67,10 +66,14 @@ namespace Sheet_Music_App.Storage
         /// <summary>Annotations were saved (so the project counts as changed).</summary>
         public event EventHandler? Saved;
 
-        /// <summary>A save failed; the message says why (for the user).</summary>
-        public event EventHandler<string>? SaveFailed;
+        /// <summary>Why the last save failed (for the user), or null if it didn't.</summary>
+        public string? SaveError { get; private set; }
 
-        public bool HasUnsavedChanges => _unsaved.Count > 0;
+        // A save is being written.
+        private bool _writing;
+
+        /// <summary>Whether there are changes not saved yet (or still being written).</summary>
+        public bool HasUnsavedChanges => _unsaved.Count > 0 || _writing;
 
         /// <summary>
         /// <see cref="HasUnsavedChanges"/> may have changed: a change is waiting to be saved, or a save has finished (or
@@ -178,7 +181,7 @@ namespace Sheet_Music_App.Storage
         private void MarkUnsaved(PageInk ink)
         {
             if (_unsaved.Add(ink) && _unsaved.Count == 1) UnsavedChanged?.Invoke(this, EventArgs.Empty);
-            if (_timer != null)
+            if (_timer != null && AppSettings.Current.AutoSave)
             {
                 // Restarted by each change: saved once the drawing pauses.
                 _timer.Stop();
@@ -186,12 +189,14 @@ namespace Sheet_Music_App.Storage
             }
         }
 
-        /// <summary>Saves every page changed since the last save, now.</summary>
-        public async Task FlushAsync()
+        /// <summary>Saves every page changed since the last save, now. False if any couldn't be (<see cref="SaveError"/> says why).</summary>
+        public async Task<bool> FlushAsync()
         {
             _timer?.Stop();
             await _saving.WaitAsync();
             var savedAny = false;
+            string? error = null;
+            _writing = _unsaved.Count > 0;
             try
             {
                 foreach (var ink in _unsaved.ToList())
@@ -207,16 +212,19 @@ namespace Sheet_Music_App.Storage
                         System.Diagnostics.Debug.WriteLine($"Couldn't save the ink on page {ink.PageIndex} of {ink.PdfId}: {ex}");
                         // Tried again with the next change, or the next flush.
                         _unsaved.Add(ink);
-                        SaveFailed?.Invoke(this, ex.Message);
+                        error = ex.Message;
                     }
                 }
             }
             finally
             {
+                _writing = false;
+                SaveError = error;
                 _saving.Release();
             }
             if (savedAny) Saved?.Invoke(this, EventArgs.Empty);
             UnsavedChanged?.Invoke(this, EventArgs.Empty);
+            return error == null;
         }
 
         private async Task SaveInkAsync(PageInk ink)

@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Sheet_Music_App.Storage;
 using Sheet_Music_App.Models;
@@ -69,7 +70,7 @@ namespace Sheet_Music_App
         public ProjectFullscreenPage()
         {
             this.InitializeComponent();
-            AddZoomKeyboardAccelerators();
+            AddControlKeyAccelerators();
             InitializeInk();
 
             // Ctrl+F1 toggles the ribbon display mode, as in Word.
@@ -636,6 +637,9 @@ namespace Sheet_Music_App
 
         private void FileMenu_Opening(object sender, object e)
         {
+            // With AutoSave on there's nothing to press Save for.
+            SaveMenuItem.Visibility = SaveMenuSeparator.Visibility = AppSettings.Current.AutoSave ? Visibility.Collapsed : Visibility.Visible;
+            SaveMenuItem.IsEnabled = HasUnsavedChanges;
             // One of each at a time.
             ExportProjectMenuItem.IsEnabled = !ProjectExporting.IsExportingProject;
             ExportPdfMenuItem.IsEnabled = !ProjectExporting.IsExportingPdf;
@@ -731,21 +735,47 @@ namespace Sheet_Music_App
         private async Task<Project?> LoadProjectForCommandAsync(string failureTitle)
         {
             if (_projectId is not Guid id || _storage == null) return null;
-            // With every annotation in it: what was drawn a moment ago too.
-            await FlushAnnotationsAsync();
-            Project? project;
-            try
+            // With everything in it: what was drawn a moment ago too. With AutoSave off, only if the user says so (it's the
+            // project as saved that's exported or printed).
+            if (HasUnsavedChanges)
             {
-                project = await _storage.LoadProjectAsync(id);
+                if (!AppSettings.Current.AutoSave)
+                {
+                    var answer = await Dialogs.AskToSaveAsync(this, "Save your changes first?",
+                        $"'{ProjectName}' has unsaved changes. If you don't save them, they'll be left out.");
+                    if (answer == ContentDialogResult.None) return null;
+                    if (answer == ContentDialogResult.Secondary) return await LoadSavedAsync();
+                }
+                if (!await SaveAsync())
+                {
+                    await Dialogs.ShowMessageAsync(this, failureTitle, "Your changes couldn't be saved. " + SaveError);
+                    return null;
+                }
             }
-            catch (Exception ex)
+            return await LoadSavedAsync();
+
+            async Task<Project?> LoadSavedAsync()
             {
-                await Dialogs.ShowMessageAsync(this, failureTitle, ex.Message);
-                return null;
+                Project? project;
+                try
+                {
+                    project = await _storage.LoadProjectAsync(id);
+                }
+                catch (Exception ex)
+                {
+                    await Dialogs.ShowMessageAsync(this, failureTitle, ex.Message);
+                    return null;
+                }
+                if (project == null) await Dialogs.ShowMessageAsync(this, failureTitle, "The project couldn't be found.");
+                return project;
             }
-            if (project == null) await Dialogs.ShowMessageAsync(this, failureTitle, "The project couldn't be found.");
-            return project;
         }
+
+        /// <summary>Close project: closes it, onto its own page (whatever page it was opened from).</summary>
+        private void CloseProjectMenuItem_Click(object sender, RoutedEventArgs e) =>
+            MainWindow.Current?.CloseProjectFullscreen(_projectId?.ToString());
+
+        private async void SaveMenuItem_Click(object sender, RoutedEventArgs e) => await SaveOrSayWhyNotAsync();
 
         /// <summary>Go to home: closes the project, onto Home.</summary>
         private void GoHomeMenuItem_Click(object sender, RoutedEventArgs e) =>
@@ -1101,7 +1131,7 @@ namespace Sheet_Music_App
 
         #region Zoom
 
-        private void AddZoomKeyboardAccelerators()
+        private void AddControlKeyAccelerators()
         {
             // Ctrl + '=' / numpad '+' zooms in, Ctrl + '-' / numpad '-' zooms out, Ctrl + 0 fits to width.
             // (Ctrl + mouse wheel, pinch and touchpad gestures are handled natively by the ScrollViewer.)
@@ -1111,6 +1141,7 @@ namespace Sheet_Music_App
             AddAccelerator(VirtualKey.Subtract, () => ZoomBy(1 / ZoomStep));
             AddAccelerator(VirtualKey.Number0, () => ApplyFit(FitMode.Width));
             AddAccelerator(VirtualKey.NumberPad0, () => ApplyFit(FitMode.Width));
+            AddAccelerator(VirtualKey.S, () => _ = SaveOrSayWhyNotAsync());
         }
 
         private void AddAccelerator(VirtualKey key, Action action)
@@ -1452,82 +1483,144 @@ namespace Sheet_Music_App
         internal string ProjectName { get; private set; } = string.Empty;
         internal string ProjectDescription { get; private set; } = string.Empty;
 
-        // When the project was last saved (as it opened: when it last changed), and why the last save failed, if it did:
-        // for the title bar's "Saved".
-        private DateTime? _lastSavedUtc;
-        private string? _saveError;
         /// <summary>The project's copyright, for the title bar's menu.</summary>
         internal CopyrightLevel ProjectCopyrightLevel { get; private set; }
         internal string ProjectCopyrightDescription { get; private set; } = string.Empty;
+        /// <summary>The folder the project is saved in.</summary>
+        internal string? ProjectFolder { get; private set; }
 
-        /// <summary>Shows the project's title (and whether it's saved) in the title bar.</summary>
+        // The title, description or copyright has been changed but not saved (AutoSave is off, or saving failed).
+        private bool _detailsUnsaved;
+        private string? _detailsSaveError;
+        // When the project was last saved (as it opened: when it last changed), for the title bar.
+        private DateTime? _lastSavedUtc;
+
+        /// <summary>Why the last save failed, or null if it didn't.</summary>
+        internal string? SaveError => _detailsSaveError ?? _annotations?.SaveError;
+
+        /// <summary>
+        /// Shows the project's title (and whether it's saved) in the title bar, with its other details, as they are on disk;
+        /// not over ones changed here and not saved yet.
+        /// </summary>
         private void ShowTitle(Project project)
         {
-            ProjectName = project.Name;
-            ProjectDescription = project.Description ?? string.Empty;
-            ProjectCopyrightLevel = project.CopyrightLevel;
-            ProjectCopyrightDescription = project.CopyrightDescription ?? string.Empty;
+            if (!_detailsUnsaved)
+            {
+                ProjectName = project.Name;
+                ProjectDescription = project.Description ?? string.Empty;
+                ProjectCopyrightLevel = project.CopyrightLevel;
+                ProjectCopyrightDescription = project.CopyrightDescription ?? string.Empty;
+            }
+            ProjectFolder = _storage?.GetProjectFolderPath(project);
             _lastSavedUtc ??= project.LastModified.ToUniversalTime();
+            ShowTitle();
+        }
+
+        private void ShowTitle()
+        {
             if (_closed) return;
-            MainWindow.Current?.ShowProjectTitle(this, project.Name);
+            MainWindow.Current?.ShowProjectTitle(this, ProjectName);
             ReportSaveState();
         }
 
-        /// <summary>Whether everything's saved, for the title bar: annotations waiting to be saved count as saving.</summary>
+        /// <summary>Whether everything's saved, for the title bar.</summary>
         internal void ReportSaveState()
         {
             if (_closed) return;
-            MainWindow.Current?.ShowSaveState(_annotations?.HasUnsavedChanges == true, _lastSavedUtc, _saveError);
+            MainWindow.Current?.ShowSaveState(HasUnsavedChanges, _lastSavedUtc, SaveError);
         }
 
         private void RecordSaved()
         {
             _lastSavedUtc = DateTime.UtcNow;
-            _saveError = null;
             ReportSaveState();
         }
 
+        // One change to project.json at a time: each reads it, changes it and writes it back.
+        private readonly SemaphoreSlim _projectFile = new(1, 1);
+
         /// <summary>
-        /// Saves a new title and description (from the title bar's flyout). Read from disk first, so nothing else about
-        /// the project is changed. False if it couldn't be saved (and says why).
+        /// Changes the project as it is on disk, so nothing else about it is changed, and moves its "last modified" on.
+        /// False if it isn't there any more.
         /// </summary>
-        internal async Task<bool> SaveTitleAsync(string name, string description)
+        private async Task<bool> UpdateProjectFileAsync(LocalFolderStorage storage, Guid id, Action<Project>? change)
         {
-            if (_storage == null || _projectId is not Guid id) return false;
+            await _projectFile.WaitAsync();
             try
             {
-                if (await _storage.LoadProjectAsync(id) is not Project project) return false;
-                project.Name = name;
-                project.Description = description;
-                await _storage.SaveProjectAsync(project);
+                if (await storage.LoadProjectAsync(id) is not Project project) return false;
+                change?.Invoke(project);
+                await storage.SaveProjectAsync(project);
+                return true;
+            }
+            finally
+            {
+                _projectFile.Release();
+            }
+        }
+
+        /// <summary>Saves the title, description and copyright. False if they couldn't be (<see cref="SaveError"/>).</summary>
+        private async Task<bool> SaveDetailsAsync()
+        {
+            if (_storage == null || _projectId is not Guid id) return false;
+            var details = (ProjectName, ProjectDescription, ProjectCopyrightLevel, ProjectCopyrightDescription);
+            try
+            {
+                var found = await UpdateProjectFileAsync(_storage, id, project =>
+                {
+                    (project.Name, project.Description, project.CopyrightLevel, project.CopyrightDescription) = details;
+                });
+                if (!found) throw new InvalidOperationException("The project couldn't be found.");
+                // (Unless they were changed again meanwhile.)
+                if (details == (ProjectName, ProjectDescription, ProjectCopyrightLevel, ProjectCopyrightDescription)) _detailsUnsaved = false;
+                _detailsSaveError = null;
                 RecordSaved();
-                ShowTitle(project);
                 return true;
             }
             catch (Exception ex)
             {
-                await Dialogs.ShowMessageAsync(this, "Couldn't save the title", ex.Message);
+                _detailsSaveError = ex.Message;
+                ReportSaveState();
                 return false;
             }
         }
 
-        /// <summary>Copyright details (from the title bar's menu): the project's copyright level and notes, saved if changed.</summary>
+        /// <summary>
+        /// Changes the title, description or copyright: saved now with AutoSave on (or, if they can't be, put back as they
+        /// were, saying why), or by Save with it off. False if they couldn't be saved.
+        /// </summary>
+        private async Task<bool> ChangeDetailsAsync(string name, string description, CopyrightLevel level, string copyrightDescription, string failureTitle)
+        {
+            var before = (ProjectName, ProjectDescription, ProjectCopyrightLevel, ProjectCopyrightDescription);
+            (ProjectName, ProjectDescription, ProjectCopyrightLevel, ProjectCopyrightDescription) = (name, description, level, copyrightDescription);
+            _detailsUnsaved = true;
+            ShowTitle();
+            if (!AppSettings.Current.AutoSave || await SaveDetailsAsync()) return true;
+
+            var error = _detailsSaveError;
+            (ProjectName, ProjectDescription, ProjectCopyrightLevel, ProjectCopyrightDescription) = before;
+            _detailsUnsaved = false;
+            _detailsSaveError = null;
+            ShowTitle();
+            await Dialogs.ShowMessageAsync(this, failureTitle, error ?? string.Empty);
+            return false;
+        }
+
+        /// <summary>A new title and description (from the title bar's flyout). False if they couldn't be saved.</summary>
+        internal Task<bool> SetTitleAsync(string name, string description) =>
+            ChangeDetailsAsync(name, description, ProjectCopyrightLevel, ProjectCopyrightDescription, "Couldn't save the title");
+
+        /// <summary>Copyright details (from the title bar's menu): the project's copyright level and notes.</summary>
         internal async Task EditCopyrightAsync()
         {
-            if (_storage == null || _projectId is not Guid id) return;
-            try
-            {
-                if (await _storage.LoadProjectAsync(id) is not Project project) return;
-                if (!await ProjectCommands.EditCopyrightAsync(this, project)) return;
-                await _storage.SaveProjectAsync(project);
-                RecordSaved();
-                ShowTitle(project);
-            }
-            catch (Exception ex)
-            {
-                await Dialogs.ShowMessageAsync(this, "Couldn't save the copyright details", ex.Message);
-            }
+            var details = new Project { CopyrightLevel = ProjectCopyrightLevel, CopyrightDescription = ProjectCopyrightDescription };
+            if (!await ProjectCommands.EditCopyrightAsync(this, details)) return;
+            await ChangeDetailsAsync(ProjectName, ProjectDescription, details.CopyrightLevel, details.CopyrightDescription ?? string.Empty,
+                "Couldn't save the copyright details");
         }
+
+        /// <summary>Show in folder (from the title bar's menu).</summary>
+        internal Task ShowFolderAsync() => ProjectCommands.ShowFolderAsync(this, ProjectFolder);
 
         private async Task LoadProjectAsync(Guid id)
         {
@@ -1565,7 +1658,7 @@ namespace Sheet_Music_App
             proj.LastOpened = DateTime.UtcNow;
             try
             {
-                await _storage!.SaveProjectAsync(proj);
+                await _storage!.SaveOpenedAsync(proj);
             }
             catch (Exception ex)
             {

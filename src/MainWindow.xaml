@@ -27,6 +27,13 @@
                 <Setter Property="Padding" Value="0" />
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
+            <!-- Between AutoSave and Save, Undo and Redo, and the project's name: as between the ribbon's groups. -->
+            <Style x:Key="TitleBarSeparatorStyle" TargetType="Rectangle">
+                <Setter Property="Width" Value="1" />
+                <Setter Property="Height" Value="20" />
+                <Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
             <!-- The open project's name in the title bar, after Undo and Redo: plain text until hovered, as Word shows the
                  document's name; a click opens its title and description to edit. -->
             <Style x:Key="TitleBarProjectButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -136,13 +143,44 @@
                  enough for Undo, Redo and the project's name (28 tall). -->
             <TitleBar.Resources>
                 <x:Double x:Key="TitleBarExpandedHeight">40</x:Double>
+                <!-- Its buttons have no box while there's nothing to undo, redo or save, only a dimmed icon. -->
+                <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
             </TitleBar.Resources>
             <TitleBar.LeftHeader>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel x:Name="TitleLeftPanel" Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Source="ms-appx:///Assets/Square44x44Logo.targetsize-24_altform-unplated.png"
                            Width="16" Height="16" Margin="14,0,2,0" VerticalAlignment="Center"
                            AutomationProperties.AccessibilityView="Raw" />
-                    <StackPanel x:Name="TitleUndoRedoPanel" Orientation="Horizontal" Margin="10,0,0,0" Visibility="Collapsed">
+                    <!-- AutoSave, as Word's: a switch with On or Off in it (written over it: a ToggleSwitch has room for a word
+                         only beside it). With it off, Save is beside it. Shown while a project is open (UpdateSaveCommands). -->
+                    <StackPanel x:Name="TitleSavePanel" Orientation="Horizontal" Margin="14,0,0,0" Visibility="Collapsed">
+                        <TextBlock x:Name="AutoSaveLabel" Text="AutoSave" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center"
+                                   AutomationProperties.AccessibilityView="Raw" />
+                        <Grid Width="40" Height="40" VerticalAlignment="Center">
+                            <ToggleSwitch x:Name="AutoSaveSwitch"
+                                          MinWidth="0"
+                                          OnContent=""
+                                          OffContent=""
+                                          VerticalAlignment="Center"
+                                          AutomationProperties.Name="AutoSave"
+                                          Toggled="AutoSaveSwitch_Toggled" />
+                            <TextBlock x:Name="AutoSaveOnText" Text="On" FontSize="10" FontWeight="SemiBold" IsHitTestVisible="False"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="7,0,0,1"
+                                       Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                       AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock x:Name="AutoSaveOffText" Text="Off" FontSize="10" FontWeight="SemiBold" IsHitTestVisible="False"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,1"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       AutomationProperties.AccessibilityView="Raw" />
+                        </Grid>
+                        <Button x:Name="TitleSaveButton" Style="{StaticResource TitleBarCommandButtonStyle}" Margin="8,0,0,0"
+                                AutomationProperties.Name="Save" ToolTipService.ToolTip="Save (Ctrl+S)" Click="TitleSaveButton_Click">
+                            <FontIcon Glyph="&#xE74E;" FontSize="14" />
+                        </Button>
+                    </StackPanel>
+                    <StackPanel x:Name="TitleUndoRedoPanel" Orientation="Horizontal" Visibility="Collapsed">
+                        <Rectangle Style="{StaticResource TitleBarSeparatorStyle}" Margin="8,0" />
                         <Button x:Name="TitleUndoButton" Style="{StaticResource TitleBarCommandButtonStyle}"
                                 AutomationProperties.Name="Undo" ToolTipService.ToolTip="Undo (Ctrl+Z)" Click="TitleUndoButton_Click">
                             <FontIcon Glyph="&#xE7A7;" FontSize="14" />
@@ -152,13 +190,14 @@
                             <FontIcon Glyph="&#xE7A6;" FontSize="14" />
                         </Button>
                     </StackPanel>
-                    <!-- The open project's name (in place of the window's): a click opens its title and description, saved
+                    <Rectangle x:Name="TitleProjectSeparator" Style="{StaticResource TitleBarSeparatorStyle}" Margin="8,0,0,0" Visibility="Collapsed" />
+                    <!-- The open project's name (in place of the window's): a click opens its title and description, taken
                          when the flyout closes (Escape leaves them as they were). Shown by ShowProjectTitle. -->
                     <Button x:Name="TitleProjectButton"
                             Style="{StaticResource TitleBarProjectButtonStyle}"
                             Margin="6,0,0,0"
                             Visibility="Collapsed"
-                            ToolTipService.ToolTip="The project's title, description and copyright">
+                            ToolTipService.ToolTip="The project's title, description, copyright and location">
                         <TextBlock x:Name="TitleProjectText" TextTrimming="CharacterEllipsis" MaxWidth="360" />
                         <Button.Flyout>
                             <Flyout x:Name="TitleProjectFlyout"
@@ -174,11 +213,38 @@
                                              MinHeight="72"
                                              MaxHeight="160"
                                              ScrollViewer.VerticalScrollBarVisibility="Auto" />
-                                    <!-- The project's copyright: its level and notes, and Copyright details to change them. -->
+                                    <!-- Where the project is saved. -->
                                     <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
                                     <StackPanel Spacing="4">
+                                        <TextBlock Text="Location" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock x:Name="TitleLocationText"
+                                                   TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="TitleShowInFolderButton" AutomationProperties.Name="Show in folder" Click="TitleShowInFolderButton_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon Glyph="&#xE838;" FontSize="16" />
+                                                <TextBlock Text="Show in folder" />
+                                            </StackPanel>
+                                        </Button>
+                                        <!-- Says "Copied" for a moment once it has. (As wide either way.) -->
+                                        <Button x:Name="TitleCopyPathButton" MinWidth="116" HorizontalContentAlignment="Left"
+                                                AutomationProperties.Name="Copy path" Click="TitleCopyPathButton_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon x:Name="TitleCopyPathIcon" Glyph="&#xE8C8;" FontSize="16" />
+                                                <TextBlock x:Name="TitleCopyPathText" Text="Copy path" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <!-- The project's copyright: its level and notes (with neither, no heading), and Copyright details to change
+                                         them. -->
+                                    <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <StackPanel x:Name="TitleCopyrightPanel" Spacing="4">
                                         <TextBlock Text="Copyright" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <!-- (Not while it's not set.) -->
+                                        <StackPanel x:Name="TitleCopyrightLevelPanel" Orientation="Horizontal" Spacing="8">
                                             <!-- The icon font has no copyright sign, so it's drawn (as on Home's menus). -->
                                             <PathIcon Width="16" Height="16" VerticalAlignment="Center"
                                                       Data="M8,0.5 A7.5,7.5 0 1 1 8,15.5 A7.5,7.5 0 1 1 8,0.5 Z M8,1.5 A6.5,6.5 0 1 1 8,14.5 A6.5,6.5 0 1 1 8,1.5 Z M10.83,5.17 A4,4 0 1 0 10.83,10.83 L10.12,10.12 A3,3 0 1 1 10.12,5.88 Z" />
@@ -191,14 +257,21 @@
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
                                     <Button x:Name="TitleEditCopyrightButton"
-                                            Content="Edit copyright level"
-                                            Click="TitleEditCopyrightButton_Click" />
+                                            AutomationProperties.Name="Edit copyright level"
+                                            Click="TitleEditCopyrightButton_Click">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <PathIcon Width="16" Height="16" VerticalAlignment="Center"
+                                                      Data="M8,0.5 A7.5,7.5 0 1 1 8,15.5 A7.5,7.5 0 1 1 8,0.5 Z M8,1.5 A6.5,6.5 0 1 1 8,14.5 A6.5,6.5 0 1 1 8,1.5 Z M10.83,5.17 A4,4 0 1 0 10.83,10.83 L10.12,10.12 A3,3 0 1 1 10.12,5.88 Z" />
+                                            <TextBlock Text="Edit copyright level" />
+                                        </StackPanel>
+                                    </Button>
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>
                     </Button>
                     <!-- Whether the project is saved, after its name, as Word shows it: "Saving…" while a change waits to
-                         be saved, then "Saved", or "Last saved at …" once that's a few minutes ago. (ShowSaveState.) -->
+                         be saved (with AutoSave off, "Unsaved changes - last saved …" until it is), then "Saved", or "Last
+                         saved at …" once that's a few minutes ago. (ShowSaveState.) -->
                     <StackPanel x:Name="SaveStatePanel"
                                 Orientation="Horizontal"
                                 Spacing="6"
@@ -221,6 +294,7 @@
                             </Storyboard>
                         </StackPanel.Resources>
                         <TextBlock x:Name="SaveStateText"
+                                   TextTrimming="CharacterEllipsis"
                                    FontSize="12"
                                    VerticalAlignment="Center"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}">

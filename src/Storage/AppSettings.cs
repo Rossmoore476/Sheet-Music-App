@@ -76,6 +76,9 @@ namespace Sheet_Music_App.Storage
         /// <summary>Whether a finger draws on the music (Draw > Draw with touch) rather than scrolling it.</summary>
         public bool DrawWithTouch { get; set; }
 
+        /// <summary>Whether changes to the open project are saved by themselves (AutoSave, in the title bar), or only by Save.</summary>
+        public bool AutoSave { get; set; } = true;
+
         /// <summary>The settings, loaded from disk the first time they're needed.</summary>
         public static AppSettings Current => _current ??= Load();
 

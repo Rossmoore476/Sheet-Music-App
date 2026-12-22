@@ -718,12 +718,25 @@
                     <Button x:Name="FileButton" Content="File" Style="{StaticResource RibbonFileButtonStyle}">
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="FileMenu_Opening">
+                                <!-- Onto this project's own page. -->
+                                <MenuFlyoutItem Text="Close project" Click="CloseProjectMenuItem_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE711;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                                 <MenuFlyoutItem Text="Go to home" Click="GoHomeMenuItem_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE80F;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutSeparator />
+                                <!-- Only while AutoSave (in the title bar) is off. -->
+                                <MenuFlyoutItem x:Name="SaveMenuItem" Text="Save" Click="SaveMenuItem_Click" KeyboardAcceleratorTextOverride="Ctrl+S">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE74E;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSeparator x:Name="SaveMenuSeparator" />
                                 <MenuFlyoutSubItem Text="New">
                                     <MenuFlyoutSubItem.Icon>
                                         <FontIcon Glyph="&#xE710;" />

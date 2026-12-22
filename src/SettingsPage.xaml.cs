@@ -25,6 +25,7 @@ namespace Sheet_Music_App
             this.InitializeComponent();
             InitializeStorageSettings();
             InitializeThemeAndNav();
+            AutoSaveSwitch.IsOn = AppSettings.Current.AutoSave;
             SizeChanged += (_, e) =>
                 VisualStateManager.GoToState(this, e.NewSize.Width >= WideLayoutMinWidth ? "WideState" : "NarrowState", false);
         }
@@ -111,6 +112,14 @@ namespace Sheet_Music_App
             {
                 MainWindow.Current.SetNavStyle(NavigationViewPaneDisplayMode.Auto);
             }
+        }
+
+        /// <summary>AutoSave: the title bar's switch shows it the next time a project opens.</summary>
+        private void AutoSaveSwitch_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (AutoSaveSwitch.IsOn == AppSettings.Current.AutoSave) return;
+            AppSettings.Current.AutoSave = AutoSaveSwitch.IsOn;
+            AppSettings.Current.Save();
         }
 
         #region Save location

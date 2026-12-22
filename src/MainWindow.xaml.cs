@@ -62,6 +62,8 @@ namespace Sheet_Music_App
             if (Content is FrameworkElement themed) themed.RequestedTheme = SavedTheme();
             UpdateCaptionButtons();
             AppTitleBar.Loaded += (_, _) => UpdateTitleBarHeight();
+            UpdateSaveCommands();
+            RootGrid.SizeChanged += (_, _) => FitTitleBar();
             if (Content is FrameworkElement root)
             {
                 root.ActualThemeChanged += (_, _) => UpdateCaptionButtons();
@@ -76,7 +78,7 @@ namespace Sheet_Music_App
             // Populate project nav items dynamically from storage
             _startup = PopulateProjectNavItemsAsync();
             Closed += (_, _) => _closed = true;
-            // Annotations are saved a moment after each change: anything not saved yet is saved before the window goes.
+            // Anything not saved yet is saved before the window goes (with AutoSave off, if the user says so).
             AppWindow.Closing += AppWindow_Closing;
 
             // Wire up back handling and navigation tracking so the back button works between pages
@@ -118,11 +120,12 @@ namespace Sheet_Music_App
 
         /// <summary>
         /// Opens another project in place of the open one (its File > Open), with that project's page under it, as if it
-        /// had been opened from there.
+        /// had been opened from there. (With AutoSave off, unsaved changes are asked about first.)
         /// </summary>
-        public void SwitchProjectFullscreen(string projectId)
+        public async void SwitchProjectFullscreen(string projectId)
         {
             if (string.IsNullOrEmpty(projectId) || FullscreenOverlay.Visibility != Visibility.Visible) return;
+            if (!await ConfirmLeavingProjectAsync()) return;
             NavigateToItem(projectId);
             ShowProjectFullscreen(projectId);
         }
@@ -133,10 +136,12 @@ namespace Sheet_Music_App
 
         /// <summary>
         /// Closes the open project, back to the page under it, or with <paramref name="thenShow"/> (a navigation item's
-        /// tag, such as <see cref="HomeTag"/>) on to that page, as if its item were clicked.
+        /// tag, such as <see cref="HomeTag"/>, or a project's id) on to that page, as if its item were clicked. (With
+        /// AutoSave off, unsaved changes are asked about first.)
         /// </summary>
-        public void CloseProjectFullscreen(string? thenShow = null)
+        public async void CloseProjectFullscreen(string? thenShow = null)
         {
+            if (!await ConfirmLeavingProjectAsync()) return;
             // Its annotations saved (anything changed in the last moment), and its Undo and Redo gone from the title bar.
             if (FullscreenFrame.Content is ProjectFullscreenPage closing) _ = closing.CloseAnnotationsAsync();
             SetUndoTarget(null);
@@ -225,6 +230,89 @@ namespace Sheet_Music_App
             nvSample.IsBackEnabled = ContentFrame.CanGoBack;
         }
 
+        #region Unsaved changes (AutoSave off)
+
+        // Asking whether to save, or saving: not twice at once.
+        private bool _askingToSave;
+
+        /// <summary>
+        /// Before the open project closes, with AutoSave off and changes not saved: asks whether to save them, and does.
+        /// False if the project is to stay open (cancelled, or they couldn't be saved). With AutoSave on, there's nothing to
+        /// ask: they're saved as it closes.
+        /// </summary>
+        private async System.Threading.Tasks.Task<bool> ConfirmLeavingProjectAsync()
+        {
+            if (AppSettings.Current.AutoSave || FullscreenFrame.Content is not ProjectFullscreenPage page || !page.HasUnsavedChanges) return true;
+            if (_askingToSave) return false;
+            _askingToSave = true;
+            try
+            {
+                // (Only one dialog can be open at a time: closing the window, there may be another, which is cancelled.)
+                for (var tries = 0; tries < 20 && OpenDialogs(page).ToList() is { Count: > 0 } open; tries++)
+                {
+                    foreach (var other in open) other.Hide();
+                    await System.Threading.Tasks.Task.Delay(100);
+                }
+                var answer = await Dialogs.AskToSaveAsync(page, "Save your changes?",
+                    $"'{page.ProjectName}' has unsaved changes. If you don't save them, they'll be lost.");
+                if (answer == ContentDialogResult.Secondary) return true;
+                if (answer != ContentDialogResult.Primary) return false;
+                if (await page.SaveAsync()) return true;
+                await Dialogs.ShowMessageAsync(page, "Couldn't save the project", page.SaveError ?? "Something went wrong.");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                // Not asked, so not closed: nothing's lost.
+                System.Diagnostics.Debug.WriteLine("Couldn't ask whether to save: " + ex);
+                return false;
+            }
+            finally
+            {
+                _askingToSave = false;
+            }
+        }
+
+        private static IEnumerable<ContentDialog> OpenDialogs(FrameworkElement page) =>
+            page.XamlRoot is XamlRoot root
+                ? VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Select(popup => popup.Child).OfType<ContentDialog>()
+                : Enumerable.Empty<ContentDialog>();
+
+        /// <summary>AutoSave switched: kept as a setting (it's in Settings too), for every project. What was changed until now is saved either way.</summary>
+        private async void AutoSaveSwitch_Toggled(object sender, RoutedEventArgs e)
+        {
+            // (Set here to show the setting, not switched by the user.)
+            if (AutoSaveSwitch.IsOn == AppSettings.Current.AutoSave) return;
+            AppSettings.Current.AutoSave = AutoSaveSwitch.IsOn;
+            AppSettings.Current.Save();
+            UpdateSaveCommands();
+            UpdateSaveState();
+            if (_titleProject is { } page) await page.SaveOrSayWhyNotAsync();
+        }
+
+        private async void TitleSaveButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_titleProject is { } page) await page.SaveOrSayWhyNotAsync();
+        }
+
+        /// <summary>AutoSave while a project is open, and with it off, Save (when there's something to save).</summary>
+        private void UpdateSaveCommands()
+        {
+            var autoSave = AppSettings.Current.AutoSave;
+            // (It may have been changed in Settings since.)
+            AutoSaveSwitch.IsOn = autoSave;
+            TitleProjectSeparator.Visibility = TitleSavePanel.Visibility = _titleProject is { ProjectName.Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+            AutoSaveOnText.Visibility = autoSave ? Visibility.Visible : Visibility.Collapsed;
+            AutoSaveOffText.Visibility = autoSave ? Visibility.Collapsed : Visibility.Visible;
+            TitleSaveButton.Visibility = autoSave ? Visibility.Collapsed : Visibility.Visible;
+            TitleSaveButton.IsEnabled = _unsaved;
+            ToolTipService.SetToolTip(AutoSaveSwitch, autoSave
+                ? "AutoSave is on: your changes are saved as you make them"
+                : "AutoSave is off: your changes are saved when you choose Save");
+        }
+
+        #endregion
+
         #region Title bar and present mode
 
         // Whether the present view has the window (no title bar, solid window buttons).
@@ -262,8 +350,10 @@ namespace Sheet_Music_App
             if (page == null || name == null)
             {
                 _titleProject = null;
+                (_unsaved, _lastSavedUtc, _saveError) = (false, null, null);
                 TitleProjectFlyout.Hide();
                 TitleProjectButton.Visibility = Visibility.Collapsed;
+                UpdateSaveCommands();
                 UpdateSaveState();
                 SetWindowTitle(_pageTitle);
                 UpdateTitleBarHeight();
@@ -274,6 +364,7 @@ namespace Sheet_Music_App
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TitleProjectButton, $"{name}: change the project's title or description");
             AppTitleBar.Title = string.Empty;
             Title = name + " - Sheet Music App";
+            UpdateSaveCommands();
             UpdateSaveState();
             UpdateTitleBarHeight();
         }
@@ -291,22 +382,56 @@ namespace Sheet_Music_App
             AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
         }
 
+        // The room the title bar keeps free at its right for dragging the window by.
+        private const double TitleBarDragRoom = 32;
+        private const double MaxTitleWidth = 360, MinTitleWidth = 56;
+
+        /// <summary>
+        /// Keeps what's at the left of the title bar clear of the window buttons in a narrow window: the project's name is
+        /// cut short first, then "last saved …" goes, then the word AutoSave (its switch stays), then what's left of
+        /// whether it's saved is cut short too (its tooltip says it all).
+        /// </summary>
+        private void FitTitleBar()
+        {
+            TitleProjectText.MaxWidth = MaxTitleWidth;
+            AutoSaveLabel.Visibility = Visibility.Visible;
+            SaveStateText.MaxWidth = double.PositiveInfinity;
+            SaveStateText.Text = _saveStateText;
+            var scale = RootGrid.XamlRoot?.RasterizationScale ?? 1;
+            var room = RootGrid.ActualWidth - AppWindow.TitleBar.RightInset / scale - TitleBarDragRoom;
+            if (_titleProject == null || room <= 0) return;
+
+            if (Over() is var tooWide && tooWide > 0) TitleProjectText.MaxWidth = Math.Max(MinTitleWidth, TitleProjectText.DesiredSize.Width - tooWide);
+            if (Over() > 0) SaveStateText.Text = _shortSaveStateText;
+            if (Over() > 0) AutoSaveLabel.Visibility = Visibility.Collapsed;
+            if (Over() is var still && still > 0) SaveStateText.MaxWidth = Math.Max(0, SaveStateText.DesiredSize.Width - still);
+
+            double Over()
+            {
+                TitleLeftPanel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return Math.Ceiling(TitleLeftPanel.DesiredSize.Width - room);
+            }
+        }
+
         // What ShowSaveState was last told, and the timer that moves "Saved" on to "Last saved at …".
-        private bool _saving;
+        private bool _unsaved;
         private DateTime? _lastSavedUtc;
         private string? _saveError;
         private DispatcherTimer? _saveStateTimer;
+        // What it says, and what it says when there isn't room for that.
+        private string _saveStateText = string.Empty, _shortSaveStateText = string.Empty;
 
         // How long "Saved" says just that, before it gives the time.
         private static readonly TimeSpan RecentlySaved = TimeSpan.FromMinutes(2);
 
         /// <summary>
-        /// Shows whether the open project is saved, after its name in the title bar: saving (a change waits to be saved),
-        /// a save that failed (<paramref name="error"/>, why), or when it was last saved.
+        /// Shows whether the open project is saved, after its name in the title bar: saving (a change waits to be saved, by
+        /// itself or, with AutoSave off, by the user), a save that failed (<paramref name="error"/>, why), or when it was
+        /// last saved.
         /// </summary>
-        public void ShowSaveState(bool saving, DateTime? lastSavedUtc, string? error)
+        public void ShowSaveState(bool unsaved, DateTime? lastSavedUtc, string? error)
         {
-            _saving = saving;
+            _unsaved = unsaved;
             _lastSavedUtc = lastSavedUtc;
             _saveError = error;
             if (_saveStateTimer == null)
@@ -314,6 +439,7 @@ namespace Sheet_Music_App
                 _saveStateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
                 _saveStateTimer.Tick += (_, _) => UpdateSaveState();
             }
+            UpdateSaveCommands();
             UpdateSaveState();
         }
 
@@ -325,36 +451,52 @@ namespace Sheet_Music_App
                 _saveStateTimer?.Stop();
                 return;
             }
-            string text, tip;
-            if (_saving)
+            string? at = null;
+            if (_lastSavedUtc is DateTime lastSaved)
             {
-                (text, tip) = ("Saving\u2026", "Saving your changes");
+                var local = lastSaved.ToLocalTime();
+                var culture = System.Globalization.CultureInfo.CurrentCulture;
+                at = local.Date == DateTime.Today ? local.ToString("t", culture) : local.ToString("MMM d", culture) + ", " + local.ToString("t", culture);
+            }
+
+            var autoSave = AppSettings.Current.AutoSave;
+            string text, tip;
+            string? shorter = null;
+            if (_unsaved && !autoSave)
+            {
+                shorter = "Unsaved changes";
+                text = at != null ? $"{shorter} - last saved {at}" : shorter;
+                tip = _saveError != null ? "Couldn't save: " + _saveError : text + ". Save them with Save (Ctrl+S).";
             }
             else if (_saveError != null)
             {
                 (text, tip) = ("Not saved", "Couldn't save: " + _saveError + " It's tried again with your next change.");
             }
-            else if (_lastSavedUtc is DateTime saved)
+            else if (_unsaved)
             {
-                var local = saved.ToLocalTime();
-                var culture = System.Globalization.CultureInfo.CurrentCulture;
-                var at = local.Date == DateTime.Today ? local.ToString("t", culture) : local.ToString("MMM d, t", culture);
-                text = DateTime.UtcNow - saved < RecentlySaved ? "Saved" : "Last saved at " + at;
+                (text, tip) = ("Saving\u2026", "Saving your changes");
+            }
+            else if (at != null)
+            {
+                text = DateTime.UtcNow - _lastSavedUtc < RecentlySaved ? "Saved" : "Last saved at " + at;
                 tip = "All changes saved. Last saved at " + at;
+                shorter = "Saved";
             }
             else
             {
                 SaveStatePanel.Visibility = Visibility.Collapsed;
                 return;
             }
-            var changed = SaveStatePanel.Visibility == Visibility.Visible && SaveStateText.Text != text;
-            SaveStateText.Text = text;
+            var changed = SaveStatePanel.Visibility == Visibility.Visible && _saveStateText != text;
+            _saveStateText = text;
+            _shortSaveStateText = shorter ?? text;
             if (changed) SaveStateChangeStoryboard.Begin();
             ToolTipService.SetToolTip(SaveStatePanel, tip);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SaveStatePanel, text);
             SaveStatePanel.Visibility = Visibility.Visible;
-            // (Only "Saved" changes by itself, as time goes on.)
-            if (!_saving && _saveError == null) _saveStateTimer?.Start();
+            FitTitleBar();
+            // (Only the time since it was saved changes by itself.)
+            if (!_unsaved && _saveError == null) _saveStateTimer?.Start();
             else _saveStateTimer?.Stop();
         }
 
@@ -363,12 +505,60 @@ namespace Sheet_Music_App
             _titleEditCancelled = false;
             TitleProjectNameBox.Text = _titleProject?.ProjectName ?? string.Empty;
             TitleProjectDescriptionBox.Text = _titleProject?.ProjectDescription ?? string.Empty;
-            // The project's copyright, as Copyright details has it (its level, or "Not set"; its notes, if any).
+            // The project's copyright, as Copyright details has it (its level, if it's set; its notes, if any).
             var level = ProjectCommands.CopyrightLevelText(_titleProject?.ProjectCopyrightLevel ?? CopyrightLevel.NotSet);
-            TitleCopyrightLevelText.Text = level.Length > 0 ? level : "Not set";
+            TitleCopyrightLevelText.Text = level;
+            TitleCopyrightLevelPanel.Visibility = level.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             var details = _titleProject?.ProjectCopyrightDescription ?? string.Empty;
             TitleCopyrightDetailsText.Text = details;
             TitleCopyrightDetailsText.Visibility = details.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            TitleCopyrightPanel.Visibility = level.Length > 0 || details.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            TitleLocationText.Text = _titleProject?.ProjectFolder ?? string.Empty;
+            ShowPathCopied(false);
+        }
+
+        /// <summary>Show in folder: the project's folder, in File Explorer. (The title and description as typed are taken as the flyout closes.)</summary>
+        private async void TitleShowInFolderButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_titleProject is not { } page) return;
+            TitleProjectFlyout.Hide();
+            await page.ShowFolderAsync();
+        }
+
+        private DispatcherTimer? _pathCopiedTimer;
+
+        /// <summary>Copy path: the project's folder, onto the clipboard; the button says so for a moment.</summary>
+        private void TitleCopyPathButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_titleProject?.ProjectFolder is not string folder) return;
+            try
+            {
+                var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                package.SetText(folder);
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+                // (Still there after the app closes.)
+                Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
+            }
+            catch (Exception ex)
+            {
+                // Another app has the clipboard open: the button doesn't say "Copied", and can be pressed again.
+                System.Diagnostics.Debug.WriteLine("Couldn't copy the path: " + ex);
+                return;
+            }
+            if (_pathCopiedTimer == null)
+            {
+                _pathCopiedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                _pathCopiedTimer.Tick += (_, _) => ShowPathCopied(false);
+            }
+            ShowPathCopied(true);
+            _pathCopiedTimer.Start();
+        }
+
+        private void ShowPathCopied(bool copied)
+        {
+            _pathCopiedTimer?.Stop();
+            TitleCopyPathText.Text = copied ? "Copied" : "Copy path";
+            TitleCopyPathIcon.Glyph = copied ? "\uE73E" : "\uE8C8";
         }
 
         /// <summary>
@@ -380,7 +570,7 @@ namespace Sheet_Music_App
             if (_titleProject is not { } page) return;
             var name = TitleProjectNameBox.Text;
             var description = TitleProjectDescriptionBox.Text;
-            // (Saved here, in turn, rather than as the flyout closes: one save at a time.)
+            // (Taken here, in turn, rather than as the flyout closes: one save at a time.)
             _titleEditCancelled = true;
             TitleProjectFlyout.Hide();
             await SaveTitleEditsAsync(page, name, description);
@@ -416,7 +606,7 @@ namespace Sheet_Music_App
             if (name.Length == 0) name = page.ProjectName;
             description = description.Trim();
             if (name == page.ProjectName && description == page.ProjectDescription) return;
-            if (await page.SaveTitleAsync(name, description))
+            if (await page.SetTitleAsync(name, description))
             {
                 // The navigation pane lists projects by name.
                 await PopulateProjectNavItemsAsync(suppressNavigation: true);
@@ -502,16 +692,25 @@ namespace Sheet_Music_App
 
         private async void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
         {
-            if (_closingAfterSave || FullscreenFrame.Content is not ProjectFullscreenPage page || !page.HasUnsavedAnnotations) return;
+            if (_closingAfterSave || FullscreenFrame.Content is not ProjectFullscreenPage page || !page.HasUnsavedChanges) return;
             args.Cancel = true;
-            _closingAfterSave = true;
-            try
+            if (_askingToSave) return;
+            if (AppSettings.Current.AutoSave)
             {
-                await page.FlushAnnotationsAsync();
+                _closingAfterSave = true;
+                try
+                {
+                    await page.SaveAsync();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine("Couldn't save the project before closing: " + ex);
+                }
             }
-            catch (Exception ex)
+            else
             {
-                System.Diagnostics.Debug.WriteLine("Couldn't save the annotations before closing: " + ex);
+                if (!await ConfirmLeavingProjectAsync()) return;
+                _closingAfterSave = true;
             }
             Close();
         }

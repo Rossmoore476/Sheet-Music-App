@@ -79,6 +79,14 @@
 
                     <TextBlock Text="Storage" Style="{StaticResource SettingsSectionHeaderStyle}" />
 
+                    <!-- The same setting as AutoSave in an open project's title bar. -->
+                    <toolkit:SettingsCard Header="AutoSave" Description="Save changes to projects as you make them">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE895;" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="AutoSaveSwitch" AutomationProperties.Name="AutoSave" Toggled="AutoSaveSwitch_Toggled" />
+                    </toolkit:SettingsCard>
+
                     <toolkit:SettingsExpander Header="Save location" Description="Select where to save files">
                         <!-- A card hides its icon, and puts its control under its text, when it gets narrow. This one's
                              header is 42 narrower than a card (the chevron's room), so it gets the same widths less 42:

@@ -34,6 +34,14 @@ namespace Sheet_Music_App
             return dialog;
         }
 
+        /// <summary>Asks whether to save first: Save (Primary), Don't save (Secondary), or Cancel (None).</summary>
+        public static async Task<ContentDialogResult> AskToSaveAsync(FrameworkElement owner, string title, string text)
+        {
+            var dialog = Create(owner, title, Text(text), "Save", "Cancel");
+            dialog.SecondaryButtonText = "Don't save";
+            return await dialog.ShowAsync();
+        }
+
         /// <summary>A message with an OK button.</summary>
         public static async Task ShowMessageAsync(FrameworkElement owner, string title, string text)
         {

@@ -129,7 +129,15 @@ namespace Sheet_Music_App.Storage
             return new StorageProviderInfo { ProviderName = "LocalFolder", RootPath = _rootPath };
         }
 
-        public async Task SaveProjectAsync(Project model, CancellationToken ct = default)
+        public Task SaveProjectAsync(Project model, CancellationToken ct = default) => SaveProjectAsync(model, changed: true, ct);
+
+        /// <summary>
+        /// Saves when the project was opened, which isn't a change to it: when it was last modified stays as it was (the
+        /// open project's "last saved" goes by it).
+        /// </summary>
+        public Task SaveOpenedAsync(Project model, CancellationToken ct = default) => SaveProjectAsync(model, changed: false, ct);
+
+        private async Task SaveProjectAsync(Project model, bool changed, CancellationToken ct)
         {
             if (model == null) throw new ArgumentNullException(nameof(model));
             var dir = FindProjectDirectory(model.Id);
@@ -141,7 +149,7 @@ namespace Sheet_Music_App.Storage
             }
 
             var projectFile = Path.Combine(dir, ProjectFileName);
-            model.LastModified = DateTime.UtcNow;
+            if (changed) model.LastModified = DateTime.UtcNow;
             await WriteJsonAtomicAsync(projectFile, model, ct).ConfigureAwait(false);
         }
 

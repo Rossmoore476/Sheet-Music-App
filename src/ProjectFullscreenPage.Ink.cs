@@ -43,7 +43,7 @@ namespace Sheet_Music_App
         /// <summary>The open project's annotation history (for Undo and Redo in the title bar), once it has loaded.</summary>
         internal AnnotationHistory? AnnotationHistory => _ink?.History;
 
-        internal bool HasUnsavedAnnotations => _annotations?.HasUnsavedChanges == true;
+        internal bool HasUnsavedChanges => _detailsUnsaved || _annotations?.HasUnsavedChanges == true;
 
         private void InitializeInk()
         {
@@ -130,7 +130,6 @@ namespace Sheet_Music_App
                 _annotations = new AnnotationStore(projectFolder);
                 _annotations.Saved += (_, _) => _ = RecordAnnotationsModifiedAsync(force: false);
                 _annotations.Saved += (_, _) => RecordSaved();
-                _annotations.SaveFailed += (_, message) => _saveError = message;
                 _annotations.UnsavedChanged += (_, _) => ReportSaveState();
                 _ink = new InkEditor(_annotations) { ActivePen = _pens.FirstOrDefault(), DrawWithTouch = AppSettings.Current.DrawWithTouch };
                 _ink.EraseWithBrush = AppSettings.Current.EraseWithBrush;
@@ -163,20 +162,40 @@ namespace Sheet_Music_App
             }
         }
 
-        /// <summary>Saves any annotation changes not saved yet (before an export, print or present, and as the project closes).</summary>
-        internal async Task FlushAnnotationsAsync()
+        /// <summary>
+        /// Saves everything not saved yet: the title, description and copyright, and the annotations. False if any of it
+        /// couldn't be (<see cref="SaveError"/> says why; it's still there to save).
+        /// </summary>
+        internal async Task<bool> SaveAsync()
         {
-            if (_annotations == null) return;
-            var unsaved = _annotations.HasUnsavedChanges;
-            await _annotations.FlushAsync();
-            if (unsaved) await RecordAnnotationsModifiedAsync(force: true);
+            // (The details first: saving annotations moves the project's "last modified" on, in the same file.)
+            var saved = !_detailsUnsaved || await SaveDetailsAsync();
+            if (_annotations is { } annotations)
+            {
+                var unsaved = annotations.HasUnsavedChanges;
+                saved &= await annotations.FlushAsync();
+                if (unsaved) await RecordAnnotationsModifiedAsync(force: true);
+            }
+            return saved;
         }
 
-        /// <summary>The project is closing: its annotations are saved, and its selection and history go.</summary>
+        /// <summary>Save, in the title bar and the File menu (and Ctrl+S): says so if it couldn't.</summary>
+        internal async Task SaveOrSayWhyNotAsync()
+        {
+            if (HasUnsavedChanges && !await SaveAsync())
+            {
+                await Dialogs.ShowMessageAsync(this, "Couldn't save the project", SaveError ?? "Something went wrong.");
+            }
+        }
+
+        /// <summary>
+        /// The project is closing: its selection goes, and with AutoSave on, anything not saved yet is saved. (With it off,
+        /// the user has been asked: MainWindow.ConfirmLeavingProjectAsync.)
+        /// </summary>
         internal async Task CloseAnnotationsAsync()
         {
             _ink?.ClearSelection();
-            await FlushAnnotationsAsync();
+            if (AppSettings.Current.AutoSave) await SaveAsync();
         }
 
         /// <summary>
@@ -190,7 +209,7 @@ namespace Sheet_Music_App
             _modifiedRecorded = DateTime.UtcNow;
             try
             {
-                if (await _storage.LoadProjectAsync(id) is Project project) await _storage.SaveProjectAsync(project);
+                await UpdateProjectFileAsync(_storage, id, null);
             }
             catch (Exception ex)
             {
