@@ -2,11 +2,6 @@ An unorganized list of future plans.
 
 
 
-* Investigate spacing around "Touch drawing" button
-* Add option to manually save
-* Add erase whole spline/erase as a pen options
-* Enhance title/desc pulldown in project open view.
-* Look at text off side of page edge cases
 * Add symbols and text box features
 
 
