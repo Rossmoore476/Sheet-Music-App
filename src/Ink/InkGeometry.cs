@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Windows.Foundation;
@@ -13,7 +14,7 @@ namespace Sheet_Music_App.Ink
     /// present view, and in exported PDFs and print (PDFsharp). WinUI 3 has no ink canvas to draw ink for us.
     /// </summary>
     /// <remarks>
-    /// The stroke's centre line is Windows' own smoothed curve (<see cref="InkStroke.GetRenderingSegments"/>), followed in
+    /// The stroke's center line is Windows' own smoothed curve (<see cref="InkStroke.GetRenderingSegments"/>), followed in
     /// short steps. At each step the pen tip is "stamped": a circle as wide as the pressure makes it, or for a highlighter
     /// a rectangle. Each step's shape is the convex hull of the stamps at its two ends, so the steps overlap at round joins
     /// with no gaps, however sharply the stroke turns. All hulls wind the same way, so drawn together with the nonzero
@@ -141,20 +142,129 @@ namespace Sheet_Music_App.Ink
             return result;
         }
 
-        /// <summary>Points along the stroke's smoothed centre line, each with its pressure, no further apart than MaxStep.</summary>
+        /// <summary>The point a fraction <paramref name="t"/> of the way from a to b (its pressure too).</summary>
+        internal static InkPoint Between(InkPoint a, InkPoint b, double t) => new(
+            new Point(a.Position.X + (b.Position.X - a.Position.X) * t, a.Position.Y + (b.Position.Y - a.Position.Y) * t),
+            (float)(a.Pressure + (b.Pressure - a.Pressure) * t));
+
+        /// <summary>
+        /// The stroke's smoothed center line as points close together: a stroke through them, not smoothed again, is drawn
+        /// the same. For cutting pieces out of it (<see cref="Cut"/>).
+        /// </summary>
+        internal static List<InkPoint> CenterLine(InkStroke stroke) =>
+            Sample(stroke).Select(s => new InkPoint(s.Position, Math.Clamp(s.Pressure, 0f, 1f))).ToList();
+
+        /// <summary>
+        /// What's left of a stroke once a round brush of this radius has rubbed along <paramref name="path"/>: its points in
+        /// runs, each a piece of its own, cut where the pen's tip comes to touch the brush. Null if the brush misses it;
+        /// none if it's all rubbed out.
+        /// </summary>
+        /// <param name="points">The stroke's points, close together (<see cref="CenterLine"/>).</param>
+        internal static List<List<InkPoint>>? Cut(IReadOnlyList<InkPoint> points, InkDrawingAttributes attributes, IReadOnlyList<Point> path, double radius)
+        {
+            if (points.Count == 0 || path.Count == 0) return null;
+            var rectangle = attributes.PenTip == PenTipShape.Rectangle;
+            var width = Math.Max(0.1, attributes.Size.Width);
+            var height = Math.Max(0.1, attributes.Size.Height);
+            var ignorePressure = attributes.IgnorePressure || rectangle;
+
+            // The brush set down along its path, near enough together that the edge it leaves is smooth.
+            var brush = new List<Point> { path[0] };
+            for (int i = 1; i < path.Count; i++)
+            {
+                Point a = path[i - 1], b = path[i];
+                var steps = (int)Math.Clamp(Math.Ceiling(Distance(a, b) / (radius / 4)), 1, 1000);
+                for (int k = 1; k <= steps; k++) brush.Add(new Point(a.X + (b.X - a.X) * k / steps, a.Y + (b.Y - a.Y) * k / steps));
+            }
+
+            bool Rubbed(InkPoint point)
+            {
+                double x = point.Position.X, y = point.Position.Y;
+                double halfWidth = rectangle ? width / 2 : 0, halfHeight = rectangle ? height / 2 : 0;
+                var reach = rectangle ? radius : radius + width / 2 * (ignorePressure ? 1 : PressureScale(point.Pressure));
+                foreach (var at in brush)
+                {
+                    var dx = Math.Max(0, Math.Abs(x - at.X) - halfWidth);
+                    var dy = Math.Max(0, Math.Abs(y - at.Y) - halfHeight);
+                    if (dx * dx + dy * dy < reach * reach) return true;
+                }
+                return false;
+            }
+
+            var runs = new List<List<InkPoint>>();
+            List<InkPoint>? run = null;
+            var cut = false;
+            var previous = points[0];
+            var rubbed = Rubbed(previous);
+            if (rubbed) cut = true;
+            else runs.Add(run = new List<InkPoint> { previous });
+            for (int i = 1; i < points.Count; i++)
+            {
+                var next = points[i];
+                // (In smaller steps than the points are apart, for a brush small enough to pass between two.)
+                var steps = (int)Math.Clamp(Math.Ceiling(Distance(points[i - 1].Position, next.Position) / (radius / 2)), 1, 200);
+                for (int k = 1; k <= steps; k++)
+                {
+                    var at = k == steps ? next : Between(points[i - 1], next, (double)k / steps);
+                    var now = Rubbed(at);
+                    if (now != rubbed)
+                    {
+                        // The very point where the brush's edge is, between these two.
+                        InkPoint before = previous, after = at;
+                        for (int j = 0; j < 8; j++)
+                        {
+                            var middle = Between(before, after, 0.5);
+                            if (Rubbed(middle) == rubbed) before = middle;
+                            else after = middle;
+                        }
+                        cut = true;
+                        if (now)
+                        {
+                            run?.Add(before);
+                            run = null;
+                        }
+                        else
+                        {
+                            runs.Add(run = new List<InkPoint> { after });
+                        }
+                        rubbed = now;
+                    }
+                    previous = at;
+                }
+                run?.Add(next);
+            }
+            if (!cut) return null;
+            // (Not specks a brush's edge leaves at the end of a stroke.)
+            runs.RemoveAll(r => Length(r) < 0.5);
+            return runs;
+        }
+
+        private static double Length(IReadOnlyList<InkPoint> points)
+        {
+            double length = 0;
+            for (int i = 1; i < points.Count; i++) length += Distance(points[i - 1].Position, points[i].Position);
+            return length;
+        }
+
+        /// <summary>Points along the stroke's smoothed center line, each with its pressure, no further apart than MaxStep.</summary>
         private static List<(Point Position, float Pressure)> Sample(InkStroke stroke)
         {
             var samples = new List<(Point, float)>();
             var segments = stroke.GetRenderingSegments();
             if (segments.Count == 0) return samples;
 
+            // A stroke that isn't smoothed goes straight from point to point: its segments' control points mean nothing.
+            var straight = !stroke.DrawingAttributes.FitToCurve;
             var start = segments[0].Position;
             var startPressure = segments[0].Pressure;
             samples.Add((start, startPressure));
             for (int s = 1; s < segments.Count; s++)
             {
                 var segment = segments[s];
-                Point p0 = start, p1 = segment.BezierControlPoint1, p2 = segment.BezierControlPoint2, p3 = segment.Position;
+                Point p0 = start, p3 = segment.Position;
+                // (Straight: control points a third and two thirds of the way along.)
+                var p1 = straight ? new Point(p0.X + (p3.X - p0.X) / 3, p0.Y + (p3.Y - p0.Y) / 3) : segment.BezierControlPoint1;
+                var p2 = straight ? new Point(p0.X + (p3.X - p0.X) * 2 / 3, p0.Y + (p3.Y - p0.Y) * 2 / 3) : segment.BezierControlPoint2;
                 // The control polygon's length is at least the curve's, so this many steps keeps each under MaxStep.
                 var length = Distance(p0, p1) + Distance(p1, p2) + Distance(p2, p3);
                 var steps = (int)Math.Clamp(Math.Ceiling(length / MaxStep), 1, 200);
@@ -176,7 +286,7 @@ namespace Sheet_Music_App.Ink
             return samples;
         }
 
-        private static Point[] Circle(Point centre, double radius)
+        private static Point[] Circle(Point center, double radius)
         {
             radius = Math.Max(0.05, radius);
             var sides = (int)Math.Clamp(Math.Ceiling(2 * Math.PI * radius / CircleSide), 8, 40);
@@ -184,7 +294,7 @@ namespace Sheet_Music_App.Ink
             for (int i = 0; i < sides; i++)
             {
                 var angle = 2 * Math.PI * i / sides;
-                points[i] = new Point(centre.X + radius * Math.Cos(angle), centre.Y + radius * Math.Sin(angle));
+                points[i] = new Point(center.X + radius * Math.Cos(angle), center.Y + radius * Math.Sin(angle));
             }
             return points;
         }

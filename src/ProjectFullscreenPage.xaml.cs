@@ -111,6 +111,8 @@ namespace Sheet_Music_App
             var shownPanel = IsRibbonShowing ? RibbonPanels.FirstOrDefault(p => p.Visibility == Visibility.Visible) : null;
             var panel = RibbonPanelFor(selectedItem);
             foreach (var p in RibbonPanels) p.Visibility = p == panel ? Visibility.Visible : Visibility.Collapsed;
+            // Another tab's commands: from their start.
+            if (panel != shownPanel) RibbonScroller.ChangeView(0, null, null, disableAnimation: true);
 
             _lastSelectedTab = selectedItem;
 
@@ -161,6 +163,44 @@ namespace Sheet_Music_App
                 e.Handled = true;
             }
         }
+
+        #region Scrolling the ribbon
+
+        // The room kept at the end of each tab's commands for the display options button (RibbonTabPanelStyle's padding).
+        private const double RibbonEndRoom = 36;
+
+        private void RibbonScroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e) => UpdateRibbonScroll();
+
+        // (The window's width changed, or the commands': another tab, or a pen added.)
+        private void RibbonScroller_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateRibbonScroll();
+
+        private void RibbonScrollLeft_Click(object sender, RoutedEventArgs e) => ScrollRibbon(-1);
+
+        private void RibbonScrollRight_Click(object sender, RoutedEventArgs e) => ScrollRibbon(1);
+
+        /// <summary>Scrolls the ribbon most of its width, so some of the commands in view stay in view.</summary>
+        private void ScrollRibbon(int direction) =>
+            RibbonScroller.ChangeView(RibbonScroller.HorizontalOffset + direction * RibbonScroller.ActualWidth * 0.7, null, null);
+
+        /// <summary>
+        /// Where the ribbon is too narrow for its commands: shows a scroll button at each side with more of them, and backs
+        /// the display options button while there are commands under it.
+        /// </summary>
+        private void UpdateRibbonScroll()
+        {
+            static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+            var width = RibbonScroller.ActualWidth;
+            var most = Math.Max(0, RibbonContent.ActualWidth - width);
+            var offset = Math.Min(RibbonScroller.HorizontalOffset, most);
+            // (Within a DIP of the end is the end.)
+            RibbonScrollLeft.Visibility = Shown(most > 1 && offset > 1);
+            RibbonScrollRight.Visibility = Shown(most > 1 && offset < most - 1);
+            var commandsEnd = RibbonContent.ActualWidth - RibbonEndRoom - offset;
+            var buttonStart = width - RibbonDisplayOptionsButton.ActualWidth - RibbonDisplayOptionsButton.Margin.Right;
+            RibbonDisplayOptionsBacking.Visibility = Shown(most > 1 && commandsEnd > buttonStart);
+        }
+
+        #endregion
 
         #region Ribbon display options
 

@@ -23,12 +23,14 @@
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
-            <x:Double x:Key="RibbonHeight">96</x:Double>
+            <x:Double x:Key="RibbonHeight">104</x:Double>
 
             <!-- One tab's worth of ribbon groups, laid out left to right -->
             <Style x:Key="RibbonTabPanelStyle" TargetType="StackPanel">
                 <Setter Property="Orientation" Value="Horizontal" />
-                <Setter Property="Padding" Value="4,0" />
+                <!-- (Room at the end for the ribbon display options button, so the last group can be scrolled clear of it:
+                     RibbonEndRoom in code is the same.) -->
+                <Setter Property="Padding" Value="4,0,36,0" />
             </Style>
 
             <!-- A ribbon group: commands on top, caption along the bottom (as in Word) -->
@@ -202,6 +204,10 @@
                  caption under it, on two lines if it needs them (RibbonLargeCaptionStyle), so the icons line up. -->
             <x:Double x:Key="RibbonLargeButtonWidth">56</x:Double>
             <Thickness x:Key="RibbonLargeButtonPadding">4,4,4,2</Thickness>
+            <x:Double x:Key="RibbonLargeIconSize">28</x:Double>
+
+            <!-- Small commands stacked three high: a little room under them, before the group's caption. -->
+            <Thickness x:Key="RibbonStackMargin">0,0,0,4</Thickness>
 
             <!-- Large ribbon command: no chrome until hovered -->
             <Style x:Key="RibbonLargeButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -440,7 +446,7 @@
                 <Setter Property="VerticalContentAlignment" Value="Center" />
             </Style>
 
-            <!-- A color to pick in the pen menus and the Highlighter group: only its content (circles of the color, drawn by
+            <!-- A color to pick in the pen menus and the Colors group: only its content (circles of the color, drawn by
                  code), with a slightly larger grey circle behind it while hovered or pressed, so the color itself is never
                  covered. -->
             <Style x:Key="ColorSwatchButtonStyle" TargetType="Button">
@@ -623,7 +629,6 @@
                            Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
             </ControlTemplate>
 
-            <!-- Square, icon-only small ribbon command -->
             <!-- Small ribbon choice: a large choice's look (lightly filled and outlined while chosen) as a small command, icon
                  beside caption, stacked in rows. -->
             <Style x:Key="RibbonSmallToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource RibbonLargeToggleButtonStyle}">
@@ -637,6 +642,41 @@
                 <Setter Property="VerticalContentAlignment" Value="Center" />
             </Style>
 
+            <!-- An Erase all command in the Home eraser's menu: like a menu's item. -->
+            <Style x:Key="EraseAllButtonStyle" TargetType="Button" BasedOn="{StaticResource RibbonSmallButtonStyle}">
+                <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+                <Setter Property="Height" Value="32" />
+                <Setter Property="Padding" Value="8,0" />
+            </Style>
+
+            <!-- Behind a button that's over the ribbon's commands, so they don't show through it. -->
+            <Style x:Key="RibbonBackingStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource AcrylicInAppFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Style>
+
+            <!-- The buttons that scroll the ribbon side to side, and what's behind them: a FlipView's button, a little
+                 larger for a finger. Not in the Tab order: tabbing to a command scrolls to it anyway. -->
+            <Style x:Key="RibbonScrollBackingStyle" TargetType="Border" BasedOn="{StaticResource RibbonBackingStyle}">
+                <Setter Property="Width" Value="22" />
+                <Setter Property="Height" Value="48" />
+                <Setter Property="Margin" Value="2,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="RibbonScrollButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="IsTabStop" Value="False" />
+            </Style>
+
+            <!-- Square, icon-only small ribbon command -->
             <Style x:Key="RibbonIconButtonStyle" TargetType="Button" BasedOn="{StaticResource RibbonSmallButtonStyle}">
                 <Setter Property="Width" Value="32" />
                 <Setter Property="Padding" Value="0" />
@@ -651,7 +691,7 @@
         <Border x:Name="ThemeBrushes"
                 Visibility="Collapsed"
                 Background="{ThemeResource AccentFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
         <!-- The editor: tabs, ribbon and document. Collapsed while presenting, so nothing in it can
              show through or keep keyboard focus, and the window's Mica shows behind the present view.
              No background anywhere in it: the tabs, ribbon and document all sit on the window's Mica
@@ -781,11 +821,14 @@
                         <TranslateTransform x:Name="RibbonSlide" />
                     </Border.RenderTransform>
                     <Grid>
-                        <ScrollViewer HorizontalScrollMode="Auto"
+                        <ScrollViewer x:Name="RibbonScroller"
+                                      HorizontalScrollMode="Auto"
                                       HorizontalScrollBarVisibility="Hidden"
                                       VerticalScrollMode="Disabled"
-                                      VerticalScrollBarVisibility="Disabled">
-                            <Grid>
+                                      VerticalScrollBarVisibility="Disabled"
+                                      ViewChanged="RibbonScroller_ViewChanged"
+                                      SizeChanged="RibbonScroller_SizeChanged">
+                            <Grid x:Name="RibbonContent" SizeChanged="RibbonScroller_SizeChanged">
                                 <!-- Home tab: what's used most, from the other tabs: the clipboard (for selected ink), Undo and Redo,
                                      the tools, and the Draw tab's first pens and its highlighter (filled in by code: UpdateHomePens).
                                      A tool or pen picked here is picked on the Draw tab too. -->
@@ -836,11 +879,11 @@
                                                     AutomationProperties.Name="Paste"
                                                     Click="PasteButton_Click">
                                                 <StackPanel Spacing="2">
-                                                    <FontIcon Glyph="&#xE77F;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <FontIcon Glyph="&#xE77F;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
                                                     <TextBlock Text="Paste" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
                                             </Button>
-                                            <Grid RowSpacing="1">
+                                            <Grid RowSpacing="1" Margin="{StaticResource RibbonStackMargin}">
                                                 <Grid.RowDefinitions>
                                                     <RowDefinition Height="*" />
                                                     <RowDefinition Height="*" />
@@ -890,7 +933,7 @@
                                             <RowDefinition Height="*" />
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
-                                        <Grid RowSpacing="1">
+                                        <Grid RowSpacing="1" Margin="{StaticResource RibbonStackMargin}">
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="*" />
                                                 <RowDefinition Height="*" />
@@ -924,14 +967,98 @@
                                                           ToolTipService.ToolTip="Eraser: erase the strokes you touch. Click again for more."
                                                           AutomationProperties.Name="Eraser"
                                                           Click="EraserToolButton_Click">
+                                                <!-- Its menu has all of the Draw tab's Eraser section: what it erases, its brush's size, and Erase all. -->
                                                 <FlyoutBase.AttachedFlyout>
-                                                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                                        <MenuFlyoutItem Text="Erase all ink on this page" Click="EraseAllMenuItem_Click">
-                                                            <MenuFlyoutItem.Icon>
-                                                                <FontIcon Glyph="&#xE75C;" />
-                                                            </MenuFlyoutItem.Icon>
-                                                        </MenuFlyoutItem>
-                                                    </MenuFlyout>
+                                                    <Flyout Placement="Bottom" Opening="EraseAllFlyout_Opening">
+                                                        <StackPanel Width="264" Spacing="8">
+                                                            <Grid ColumnSpacing="4" Height="32">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <ToggleButton x:Name="HomeEraseStrokeButton"
+                                                                              Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                                                              ToolTipService.ToolTip="The eraser erases each whole stroke it touches"
+                                                                              AutomationProperties.Name="Erase stroke"
+                                                                              Click="EraseStrokeButton_Click">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                        <FontIcon Glyph="&#xED60;" FontSize="16" />
+                                                                        <TextBlock Text="Erase stroke" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </ToggleButton>
+                                                                <ToggleButton x:Name="HomeEraseBrushButton"
+                                                                              Grid.Column="1"
+                                                                              Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                                                              ToolTipService.ToolTip="The eraser rubs out only the ink under it, like a brush"
+                                                                              AutomationProperties.Name="Erase brush"
+                                                                              Click="EraseBrushButton_Click">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                        <FontIcon Glyph="&#xED61;" FontSize="16" />
+                                                                        <TextBlock Text="Erase brush" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </ToggleButton>
+                                                            </Grid>
+                                                            <StackPanel x:Name="HomeEraserSizePanel">
+                                                                <TextBlock x:Name="HomeEraserSizeText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                                <Slider x:Name="HomeEraserSizeSlider"
+                                                                        StepFrequency="1"
+                                                                        TickFrequency="1"
+                                                                        TickPlacement="Outside"
+                                                                        SnapsTo="Ticks"
+                                                                        IsThumbToolTipEnabled="False"
+                                                                        AutomationProperties.Name="Brush size"
+                                                                        ValueChanged="EraserSizeSlider_ValueChanged" />
+                                                            </StackPanel>
+                                                            <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                                            <StackPanel>
+                                                                <Button x:Name="HomeErasePageButton" Style="{StaticResource EraseAllButtonStyle}" Click="ErasePage_Click">
+                                                                    <Button.Resources>
+                                                                        <ResourceDictionary>
+                                                                            <ResourceDictionary.MergedDictionaries>
+                                                                                <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
+                                                                            </ResourceDictionary.MergedDictionaries>
+                                                                            <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                                                            <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                                                        </ResourceDictionary>
+                                                                    </Button.Resources>
+                                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                                        <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                                                                        <TextBlock Text="Erase all ink on page" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                                <Button x:Name="HomeErasePieceButton" Style="{StaticResource EraseAllButtonStyle}" Click="ErasePiece_Click">
+                                                                    <Button.Resources>
+                                                                        <ResourceDictionary>
+                                                                            <ResourceDictionary.MergedDictionaries>
+                                                                                <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
+                                                                            </ResourceDictionary.MergedDictionaries>
+                                                                            <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                                                            <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                                                        </ResourceDictionary>
+                                                                    </Button.Resources>
+                                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                                        <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                                                                        <TextBlock Text="Erase all ink on piece" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                                <Button x:Name="HomeEraseProjectButton" Style="{StaticResource EraseAllButtonStyle}" Click="EraseProject_Click">
+                                                                    <Button.Resources>
+                                                                        <ResourceDictionary>
+                                                                            <ResourceDictionary.MergedDictionaries>
+                                                                                <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
+                                                                            </ResourceDictionary.MergedDictionaries>
+                                                                            <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                                                            <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                                                        </ResourceDictionary>
+                                                                    </Button.Resources>
+                                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                                        <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                                                                        <TextBlock Text="Erase all ink in project" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Flyout>
                                                 </FlyoutBase.AttachedFlyout>
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <FontIcon Glyph="&#xE75C;" FontSize="16" />
@@ -976,7 +1103,7 @@
                                                           AutomationProperties.Name="Select"
                                                           Click="SelectToolButton_Click">
                                                 <StackPanel Spacing="2">
-                                                    <FontIcon Glyph="&#xE8B0;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <FontIcon Glyph="&#xE8B0;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
                                                     <TextBlock Text="Select" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
                                             </ToggleButton>
@@ -986,35 +1113,51 @@
                                                           AutomationProperties.Name="Lasso select"
                                                           Click="LassoToolButton_Click">
                                                 <StackPanel Spacing="2">
-                                                    <FontIcon Glyph="&#xEF20;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <FontIcon Glyph="&#xEF20;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
                                                     <TextBlock Text="Lasso" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
                                             </ToggleButton>
-                                            <!-- A click when it's already the tool opens its menu, as the pens do. -->
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="1" Text="Tools" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
+                                    <!-- The eraser, and beside it what it erases (one is always chosen): whole strokes, or only what's under it, as
+                                         a brush. With the brush, a click on the eraser when it's already the tool opens its size. -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
                                             <ToggleButton x:Name="EraserToolButton"
                                                           Style="{StaticResource RibbonLargeToggleButtonStyle}"
                                                           VerticalContentAlignment="Stretch"
-                                                          ToolTipService.ToolTip="Eraser: erase the strokes you touch. Click again for more."
                                                           AutomationProperties.Name="Eraser"
                                                           Click="EraserToolButton_Click">
                                                 <FlyoutBase.AttachedFlyout>
-                                                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                                        <MenuFlyoutItem x:Name="EraseAllMenuItem" Text="Erase all ink on this page" Click="EraseAllMenuItem_Click">
-                                                            <MenuFlyoutItem.Icon>
-                                                                <FontIcon Glyph="&#xE75C;" />
-                                                            </MenuFlyoutItem.Icon>
-                                                        </MenuFlyoutItem>
-                                                    </MenuFlyout>
+                                                    <Flyout Placement="Bottom">
+                                                        <StackPanel Width="240">
+                                                            <TextBlock x:Name="EraserSizeText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                            <Slider x:Name="EraserSizeSlider"
+                                                                    StepFrequency="1"
+                                                                    TickFrequency="1"
+                                                                    TickPlacement="Outside"
+                                                                    SnapsTo="Ticks"
+                                                                    IsThumbToolTipEnabled="False"
+                                                                    AutomationProperties.Name="Brush size"
+                                                                    ValueChanged="EraserSizeSlider_ValueChanged" />
+                                                        </StackPanel>
+                                                    </Flyout>
                                                 </FlyoutBase.AttachedFlyout>
-                                                <!-- With a chevron at the bottom while it's the tool in use, as the pens have: a click
-                                                     then opens its menu. (FollowChecked.) -->
+                                                <!-- With a chevron at the bottom while a click would open its brush's size (UpdateEraser). -->
                                                 <Grid RowSpacing="2">
                                                     <Grid.RowDefinitions>
                                                         <RowDefinition Height="Auto" />
                                                         <RowDefinition Height="Auto" />
                                                         <RowDefinition Height="*" />
                                                     </Grid.RowDefinitions>
-                                                    <FontIcon Glyph="&#xE75C;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <FontIcon Glyph="&#xE75C;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
                                                     <TextBlock Grid.Row="1" Text="Eraser" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                     <FontIcon x:Name="EraserChevron"
                                                               Grid.Row="2"
@@ -1026,8 +1169,74 @@
                                                               VerticalAlignment="Bottom" />
                                                 </Grid>
                                             </ToggleButton>
+                                            <Grid RowSpacing="1" Margin="{StaticResource RibbonStackMargin}">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="*" />
+                                                </Grid.RowDefinitions>
+                                                <ToggleButton x:Name="EraseStrokeButton"
+                                                              Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                                              ToolTipService.ToolTip="The eraser erases each whole stroke it touches"
+                                                              AutomationProperties.Name="Erase stroke"
+                                                              Click="EraseStrokeButton_Click">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="&#xED60;" FontSize="16" />
+                                                        <TextBlock Text="Erase stroke" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </ToggleButton>
+                                                <ToggleButton x:Name="EraseBrushButton"
+                                                              Grid.Row="1"
+                                                              Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                                              ToolTipService.ToolTip="The eraser rubs out only the ink under it, like a brush"
+                                                              AutomationProperties.Name="Erase brush"
+                                                              Click="EraseBrushButton_Click">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="&#xED61;" FontSize="16" />
+                                                        <TextBlock Text="Erase brush" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </ToggleButton>
+                                                <controls:DropDownButton Grid.Row="2"
+                                                                         Style="{StaticResource RibbonSmallDropDownButtonStyle}"
+                                                                         ToolTipService.ToolTip="Erase all the ink on a page, on a piece or in the project"
+                                                                         AutomationProperties.Name="Erase all">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="&#xED62;" FontSize="16" VerticalAlignment="Center" />
+                                                        <TextBlock Text="Erase all" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <controls:DropDownButton.Flyout>
+                                                        <!-- Red when hovered or pressed, as Delete is elsewhere. Each asks first. -->
+                                                        <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="EraseAllFlyout_Opening">
+                                                            <MenuFlyoutItem x:Name="ErasePageMenuItem" Text="Erase all ink on page" Click="ErasePage_Click">
+                                                                <MenuFlyoutItem.Resources>
+                                                                    <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
+                                                                </MenuFlyoutItem.Resources>
+                                                                <MenuFlyoutItem.Icon>
+                                                                    <FontIcon Glyph="&#xE74D;" />
+                                                                </MenuFlyoutItem.Icon>
+                                                            </MenuFlyoutItem>
+                                                            <MenuFlyoutItem x:Name="ErasePieceMenuItem" Text="Erase all ink on piece" Click="ErasePiece_Click">
+                                                                <MenuFlyoutItem.Resources>
+                                                                    <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
+                                                                </MenuFlyoutItem.Resources>
+                                                                <MenuFlyoutItem.Icon>
+                                                                    <FontIcon Glyph="&#xE74D;" />
+                                                                </MenuFlyoutItem.Icon>
+                                                            </MenuFlyoutItem>
+                                                            <MenuFlyoutItem x:Name="EraseProjectMenuItem" Text="Erase all ink in project" Click="EraseProject_Click">
+                                                                <MenuFlyoutItem.Resources>
+                                                                    <ResourceDictionary Source="ms-appx:///RedHoverResources.xaml" />
+                                                                </MenuFlyoutItem.Resources>
+                                                                <MenuFlyoutItem.Icon>
+                                                                    <FontIcon Glyph="&#xE74D;" />
+                                                                </MenuFlyoutItem.Icon>
+                                                            </MenuFlyoutItem>
+                                                        </MenuFlyout>
+                                                    </controls:DropDownButton.Flyout>
+                                                </controls:DropDownButton>
+                                            </Grid>
                                         </StackPanel>
-                                        <TextBlock Grid.Row="1" Text="Tools" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                        <TextBlock Grid.Row="1" Text="Eraser" Style="{StaticResource RibbonGroupLabelStyle}" />
                                     </Grid>
                                     <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
 
@@ -1045,7 +1254,7 @@
                                                     AutomationProperties.Name="Add pen"
                                                     Click="AddPenButton_Click">
                                                 <StackPanel Spacing="2">
-                                                    <FontIcon Glyph="&#xE710;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <FontIcon Glyph="&#xE710;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
                                                     <TextBlock Text="Add pen" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
                                             </Button>
@@ -1054,36 +1263,73 @@
                                     </Grid>
                                     <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
 
-                                    <!-- The highlighter (a click when it's in use opens its color, opacity and size), and its colors
-                                         beside it to pick from. Filled in by code (UpdateHighlighter). -->
+                                    <!-- The highlighters, as the pens (filled in by code: UpdatePens), then Add highlighter. -->
                                     <Grid Style="{StaticResource RibbonGroupStyle}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="*" />
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
-                                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                                            <ToggleButton x:Name="HighlighterButton"
-                                                          Style="{StaticResource RibbonLargeToggleButtonStyle}"
-                                                          Width="40"
-                                                          Click="HighlighterButton_Click"
-                                                          RightTapped="HighlighterButton_RightTapped" />
-                                            <Grid x:Name="HighlighterColorsPanel" VerticalAlignment="Center" RowSpacing="4" ColumnSpacing="4">
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="Auto" />
-                                                    <RowDefinition Height="Auto" />
-                                                </Grid.RowDefinitions>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                            </Grid>
+                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
+                                            <StackPanel x:Name="HighlightersPanel" Orientation="Horizontal" Spacing="2" />
+                                            <!-- (Wider than the others, for "highlighter".) -->
+                                            <Button x:Name="AddHighlighterButton"
+                                                    Style="{StaticResource RibbonLargeButtonStyle}"
+                                                    Width="72"
+                                                    ToolTipService.ToolTip="Add a highlighter"
+                                                    AutomationProperties.Name="Add highlighter"
+                                                    Click="AddHighlighterButton_Click">
+                                                <StackPanel Spacing="2">
+                                                    <FontIcon Glyph="&#xE710;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="Add highlighter" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                </StackPanel>
+                                            </Button>
                                         </StackPanel>
-                                        <TextBlock Grid.Row="1" Text="Highlighter" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                        <TextBlock Grid.Row="1" Text="Highlighters" Style="{StaticResource RibbonGroupLabelStyle}" />
                                     </Grid>
                                     <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
 
+                                    <!-- The colors, for the pen or highlighter in use (greyed out with another tool): two rows to pick
+                                         from, a row of the user's own, and Add color, which makes those. Filled in by code
+                                         (BuildColors). -->
                                     <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <!-- (A control round them, to disable them all together.) -->
+                                        <ContentControl x:Name="ColorsHost" IsTabStop="False" HorizontalAlignment="Center" VerticalContentAlignment="Stretch">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <!-- (One Tab stop; the arrow keys move among the colors.) -->
+                                                <Grid x:Name="ColorsPanel"
+                                                      VerticalAlignment="Center"
+                                                      Margin="{StaticResource RibbonStackMargin}"
+                                                      ColumnSpacing="2"
+                                                      RowSpacing="2"
+                                                      TabFocusNavigation="Once"
+                                                      XYFocusKeyboardNavigation="Enabled" />
+                                                <Button x:Name="AddColorButton"
+                                                        Style="{StaticResource RibbonLargeButtonStyle}"
+                                                        ToolTipService.ToolTip="Add a color of your own, for the pen or highlighter in use"
+                                                        AutomationProperties.Name="Add color"
+                                                        Click="AddColorButton_Click">
+                                                    <Button.Resources>
+                                                        <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                                        <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                                    </Button.Resources>
+                                                    <StackPanel Spacing="2">
+                                                        <!-- A color wheel (drawn by code). -->
+                                                        <Canvas x:Name="ColorWheel" Width="28" Height="28" HorizontalAlignment="Center" />
+                                                        <TextBlock Text="Add color" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </StackPanel>
+                                        </ContentControl>
+                                        <TextBlock Grid.Row="1" Text="Colors" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
+                                    <!-- (No least width: its one button has the same room each side as the others'.) -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}" MinWidth="0">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="*" />
                                             <RowDefinition Height="Auto" />
@@ -1095,7 +1341,7 @@
                                                       AutomationProperties.Name="Draw with touch"
                                                       Click="DrawWithTouchButton_Click">
                                             <StackPanel Spacing="2">
-                                                <FontIcon Glyph="&#xED5F;" FontSize="24" HorizontalAlignment="Center" />
+                                                <FontIcon Glyph="&#xED5F;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
                                                 <!-- (Two short lines, to fit the standard width: "Draw with" doesn't.) -->
                                                 <TextBlock Text="Touch drawing" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                             </StackPanel>
@@ -1124,7 +1370,7 @@
                                                           AutomationProperties.Name="Single page"
                                                           Click="SinglePageButton_Click">
                                                 <StackPanel Spacing="2">
-                                                    <FontIcon Glyph="&#xE7C3;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <FontIcon Glyph="&#xE7C3;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
                                                     <TextBlock Text="Single page" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
                                             </ToggleButton>
@@ -1135,7 +1381,7 @@
                                                           AutomationProperties.Name="Two pages"
                                                           Click="TwoPagesButton_Click">
                                                 <StackPanel Spacing="2">
-                                                    <FontIcon Glyph="&#xE89A;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <FontIcon Glyph="&#xE89A;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
                                                     <TextBlock Text="Two pages" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
                                             </ToggleButton>
@@ -1147,7 +1393,7 @@
                                                     Click="PresentButton_Click">
                                                 <StackPanel Spacing="2">
                                                     <!-- A screen with a play sign, as for a slideshow -->
-                                                    <FontIcon Glyph="&#xE786;" FontSize="24" HorizontalAlignment="Center" />
+                                                    <FontIcon Glyph="&#xE786;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
                                                     <TextBlock Text="Present" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
                                             </Button>
@@ -1250,7 +1496,7 @@
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
 
-                                        <Grid RowSpacing="1">
+                                        <Grid RowSpacing="1" Margin="{StaticResource RibbonStackMargin}">
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="*" />
                                                 <RowDefinition Height="*" />
@@ -1324,8 +1570,10 @@
                                                           Click="VerticalMovementButton_Click">
                                                 <StackPanel Spacing="2">
                                                     <!-- A page with an up-and-down arrow on it -->
-                                                    <PathIcon HorizontalAlignment="Center" Width="24" Height="24"
-                                                              Data="F0 M5,1.5 H19 V22.5 H5 Z M6.5,3 V21 H17.5 V3 Z M12,5 L15.75,9 H13 V15 H15.75 L12,19 L8.25,15 H11 V9 H8.25 Z" />
+                                                    <Viewbox HorizontalAlignment="Center" Width="{StaticResource RibbonLargeIconSize}" Height="{StaticResource RibbonLargeIconSize}">
+                                                        <PathIcon Width="24" Height="24"
+                                                                  Data="F0 M5,1.5 H19 V22.5 H5 Z M6.5,3 V21 H17.5 V3 Z M12,5 L15.75,9 H13 V15 H15.75 L12,19 L8.25,15 H11 V9 H8.25 Z" />
+                                                    </Viewbox>
                                                     <TextBlock Text="Vertical" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
                                             </ToggleButton>
@@ -1337,8 +1585,10 @@
                                                           Click="SideToSideMovementButton_Click">
                                                 <StackPanel Spacing="2">
                                                     <!-- Two pages with a left-and-right arrow under them -->
-                                                    <PathIcon HorizontalAlignment="Center" Width="24" Height="24"
-                                                              Data="F0 M1.5,2 H11 V15 H1.5 Z M3,3.5 V13.5 H9.5 V3.5 Z M13,2 H22.5 V15 H13 Z M14.5,3.5 V13.5 H21 V3.5 Z M1.5,19.5 L5.5,16 V18.75 H18.5 V16 L22.5,19.5 L18.5,23 V20.25 H5.5 V23 Z" />
+                                                    <Viewbox HorizontalAlignment="Center" Width="{StaticResource RibbonLargeIconSize}" Height="{StaticResource RibbonLargeIconSize}">
+                                                        <PathIcon Width="24" Height="24"
+                                                                  Data="F0 M1.5,2 H11 V15 H1.5 Z M3,3.5 V13.5 H9.5 V3.5 Z M13,2 H22.5 V15 H13 Z M14.5,3.5 V13.5 H21 V3.5 Z M1.5,19.5 L5.5,16 V18.75 H18.5 V16 L22.5,19.5 L18.5,23 V20.25 H5.5 V23 Z" />
+                                                    </Viewbox>
                                                     <TextBlock Text="Side to side" Style="{StaticResource RibbonLargeCaptionStyle}" />
                                                 </StackPanel>
                                             </ToggleButton>
@@ -1350,6 +1600,35 @@
                                 </StackPanel>
                             </Grid>
                         </ScrollViewer>
+
+                        <!-- Where the ribbon is too narrow for its commands: a button at each side that has more of them, to
+                             scroll it that way (as a FlipView's). The commands show through nothing: the button is on a backing
+                             of its own. -->
+                        <Border x:Name="RibbonScrollLeft" Style="{StaticResource RibbonScrollBackingStyle}" HorizontalAlignment="Left">
+                            <Button Style="{StaticResource RibbonScrollButtonStyle}"
+                                    ToolTipService.ToolTip="Show the commands to the left"
+                                    AutomationProperties.Name="Scroll the ribbon left"
+                                    Click="RibbonScrollLeft_Click">
+                                <FontIcon Glyph="&#xEDD9;" FontSize="10" />
+                            </Button>
+                        </Border>
+                        <Border x:Name="RibbonScrollRight" Style="{StaticResource RibbonScrollBackingStyle}" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource RibbonScrollButtonStyle}"
+                                    ToolTipService.ToolTip="Show the commands to the right"
+                                    AutomationProperties.Name="Scroll the ribbon right"
+                                    Click="RibbonScrollRight_Click">
+                                <FontIcon Glyph="&#xEDDA;" FontSize="10" />
+                            </Button>
+                        </Border>
+
+                        <!-- Behind the ribbon display options button while there are commands under it (UpdateRibbonScroll). -->
+                        <Border x:Name="RibbonDisplayOptionsBacking"
+                                Style="{StaticResource RibbonBackingStyle}"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Bottom"
+                                Margin="0,0,4,4"
+                                Width="{Binding ActualWidth, ElementName=RibbonDisplayOptionsButton}"
+                                Height="{Binding ActualHeight, ElementName=RibbonDisplayOptionsButton}" />
 
                         <!-- Ribbon display options (the "v" in the bottom-right corner, as in Word) -->
                         <Button x:Name="RibbonDisplayOptionsButton"

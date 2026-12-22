@@ -27,6 +27,7 @@ namespace Sheet_Music_App.Ink
     {
         // On screen (so divided by the zoom): how near a click must be to a stroke to select it, and the eraser's size.
         private const double SelectRadius = 8;
+        // (Erasing whole strokes; erasing with a brush, it's the size chosen: InkEditor.BrushSize.)
         private const double EraserRadius = 7;
 
         private enum Gesture { None, Drawing, Erasing, Lassoing, Moving }
@@ -51,6 +52,11 @@ namespace Sheet_Music_App.Ink
         // selection, or takes it out, as a Ctrl+click does.
         private bool _lassoByBarrel;
         private readonly List<InkStroke> _erased = new();
+        // What the brush has left of the strokes it has cut in this gesture: the pieces now on the page, each with its
+        // points (so a piece cut again is cut from the same points, not from ones worked out from it).
+        private readonly Dictionary<InkStroke, List<InkPoint>> _pieces = new();
+        // The eraser's brush, shown where it is.
+        private Ellipse? _brush;
         private Point _last;
         private Point _moveStart;
         private Canvas? _movePreview;
@@ -75,12 +81,20 @@ namespace Sheet_Music_App.Ink
             Children.Add(_overlay);
 
             Ink.Changed += Ink_Changed;
-            _editor.ToolChanged += (_, _) => UpdateCursor(null);
+            _editor.ToolChanged += (_, _) =>
+            {
+                UpdateCursor(null);
+                ShowBrush(null);
+            };
             _editor.ZoomChanged += (_, _) => UpdateSelectionBox();
 
             Loaded += (_, _) => _editor.Register(this);
             Unloaded += (_, _) => _editor.Unregister(this);
             PointerEntered += OnPointerEntered;
+            PointerExited += (_, _) =>
+            {
+                if (_gesture == Gesture.None) ShowBrush(null);
+            };
             PointerPressed += OnPointerPressed;
             PointerMoved += OnPointerMoved;
             PointerReleased += (_, e) => EndGesture(e, commit: true);
@@ -272,7 +286,9 @@ namespace Sheet_Music_App.Ink
                     break;
                 case Gesture.Erasing:
                     _erased.Clear();
-                    EraseAlong(position, position);
+                    _pieces.Clear();
+                    if (_editor.EraseWithBrush) RubOut(new[] { position });
+                    else EraseAlong(position, position);
                     break;
                 case Gesture.Lassoing:
                     StartLasso(position, barrel);
@@ -287,13 +303,28 @@ namespace Sheet_Music_App.Ink
         {
             if (_gesture == Gesture.None || e.Pointer.PointerId != _pointerId)
             {
-                if (_gesture == Gesture.None) UpdateCursor(e.GetCurrentPoint(this).Position);
+                if (_gesture == Gesture.None)
+                {
+                    var hover = e.GetCurrentPoint(this);
+                    UpdateCursor(hover.Position);
+                    // The brush, where it would erase (a pen's eraser end too, whatever the tool; a finger doesn't hover).
+                    var device = e.Pointer.PointerDeviceType;
+                    var tool = (device == PointerDeviceType.Pen ? PenOverride(hover.Properties) : null) ?? _editor.Tool;
+                    ShowBrush(tool == InkTool.Eraser && _editor.EraseWithBrush && device != PointerDeviceType.Touch ? hover.Position : null);
+                }
                 return;
             }
             e.Handled = true;
             // Every point the pointer passed through since the last event (a pen reports many more than are delivered).
             var points = e.GetIntermediatePoints(this).OrderBy(p => p.Timestamp).ToList();
             if (points.Count == 0) points.Add(e.GetCurrentPoint(this));
+            if (_gesture == Gesture.Erasing && _editor.EraseWithBrush)
+            {
+                // (All the way it's come since the last event at once: cutting is the slow part.)
+                RubOut(points.Select(p => p.Position).Prepend(_last).ToList());
+                _last = points[^1].Position;
+                return;
+            }
             foreach (var point in points)
             {
                 var position = point.Position;
@@ -336,11 +367,10 @@ namespace Sheet_Music_App.Ink
                     break;
                 case Gesture.Erasing:
                     // What was erased stays erased (even if the gesture was cut short), as one change to undo.
-                    if (_erased.Count > 0)
-                    {
-                        _editor.History.Record(new InkChange("erase", Ink, Array.Empty<InkStroke>(), _erased.ToList()));
-                        _erased.Clear();
-                    }
+                    if (_erased.Count > 0) _editor.History.Record(new InkChange("erase", Ink, _pieces.Keys.ToList(), _erased.ToList()));
+                    _erased.Clear();
+                    _pieces.Clear();
+                    if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) ShowBrush(null);
                     break;
                 case Gesture.Lassoing:
                     FinishLasso(commit);
@@ -398,11 +428,18 @@ namespace Sheet_Music_App.Ink
             if (!commit || _points.Count == 0 || _editor.ActivePen is not { } pen) return;
 
             // Only what's on the page is kept: a stroke that goes off it is cut at the edge (in pieces, if it comes back on).
-            var runs = OnPage(_points, PageSize);
+            var runs = OnPage(_points, new Rect(0, 0, PageSize.Width, PageSize.Height));
             _points.Clear();
             if (runs.Count == 0) return;
+            var added = Ink.Add(StrokesOf(runs, pen.ToDrawingAttributes()));
+            _editor.History.Record(new InkChange(pen.Kind == PenKind.Highlighter ? "highlight" : "draw", Ink, added, Array.Empty<InkStroke>()));
+        }
+
+        /// <summary>A stroke for each run of points, all drawn alike.</summary>
+        private static List<InkStroke> StrokesOf(IEnumerable<List<InkPoint>> runs, InkDrawingAttributes attributes)
+        {
             var builder = new InkStrokeBuilder();
-            builder.SetDefaultDrawingAttributes(pen.ToDrawingAttributes());
+            builder.SetDefaultDrawingAttributes(attributes);
             var strokes = new List<InkStroke>();
             foreach (var run in runs)
             {
@@ -410,17 +447,16 @@ namespace Sheet_Music_App.Ink
                 if (run.Count == 1) run.Add(new InkPoint(new Point(run[0].Position.X + 0.01, run[0].Position.Y), run[0].Pressure));
                 strokes.Add(builder.CreateStrokeFromInkPoints(run, Matrix3x2.Identity));
             }
-            var added = Ink.Add(strokes);
-            _editor.History.Record(new InkChange(pen.Kind == PenKind.Highlighter ? "highlight" : "draw", Ink, added, Array.Empty<InkStroke>()));
+            return strokes;
         }
 
         /// <summary>
-        /// The parts of a stroke's points on the page, each a stroke of its own: cut where the stroke crosses the page's
-        /// edge, with a point on the edge there. (None if it's all off the page.)
+        /// The parts of a stroke's points on the page (<paramref name="page"/>, its area), each a stroke of its own: cut
+        /// where the stroke crosses the page's edge, with a point on the edge there. (None if it's all off the page.)
         /// </summary>
-        internal static List<List<InkPoint>> OnPage(IReadOnlyList<InkPoint> points, Size page)
+        internal static List<List<InkPoint>> OnPage(IReadOnlyList<InkPoint> points, Rect page)
         {
-            bool On(Point p) => p.X >= 0 && p.Y >= 0 && p.X <= page.Width && p.Y <= page.Height;
+            bool On(Point p) => p.X >= page.Left && p.Y >= page.Top && p.X <= page.Right && p.Y <= page.Bottom;
             var runs = new List<List<InkPoint>>();
             if (points.All(p => On(p.Position)))
             {
@@ -442,17 +478,17 @@ namespace Sheet_Music_App.Ink
                         {
                             if (wasOn && !on)
                             {
-                                run?.Add(Between(previous, point, leave));
+                                run?.Add(InkGeometry.Between(previous, point, leave));
                             }
                             else if (!wasOn && on)
                             {
-                                run = new List<InkPoint> { Between(previous, point, enter) };
+                                run = new List<InkPoint> { InkGeometry.Between(previous, point, enter) };
                                 runs.Add(run);
                             }
                             else if (leave > enter)
                             {
                                 // Across a corner of the page, from off it to off it.
-                                runs.Add(new List<InkPoint> { Between(previous, point, enter), Between(previous, point, leave) });
+                                runs.Add(new List<InkPoint> { InkGeometry.Between(previous, point, enter), InkGeometry.Between(previous, point, leave) });
                             }
                         }
                         if (!on) run = null;
@@ -469,22 +505,17 @@ namespace Sheet_Music_App.Ink
             return runs;
         }
 
-        // The point a fraction t of the way from a to b (its pressure too).
-        private static InkPoint Between(InkPoint a, InkPoint b, double t) => new(
-            new Point(a.Position.X + (b.Position.X - a.Position.X) * t, a.Position.Y + (b.Position.Y - a.Position.Y) * t),
-            (float)(a.Pressure + (b.Pressure - a.Pressure) * t));
-
         /// <summary>
         /// Where the line from a to b is on the page (Liang–Barsky): from a fraction <paramref name="enter"/> of the way
         /// along it to <paramref name="leave"/>. False if it misses the page.
         /// </summary>
-        private static bool ClipToPage(Point a, Point b, Size page, out double enter, out double leave)
+        private static bool ClipToPage(Point a, Point b, Rect page, out double enter, out double leave)
         {
             enter = 0;
             leave = 1;
             double dx = b.X - a.X, dy = b.Y - a.Y;
             var p = new[] { -dx, dx, -dy, dy };
-            var q = new[] { a.X, page.Width - a.X, a.Y, page.Height - a.Y };
+            var q = new[] { a.X - page.Left, page.Right - a.X, a.Y - page.Top, page.Bottom - a.Y };
             for (var i = 0; i < 4; i++)
             {
                 if (p[i] == 0)
@@ -512,6 +543,72 @@ namespace Sheet_Music_App.Ink
             if (hits.Count == 0) return;
             _erased.AddRange(hits);
             Ink.Remove(hits);
+        }
+
+        /// <summary>
+        /// Erases with the brush, along the way it has come: only the ink it touches, so strokes are cut in pieces. (Strokes
+        /// can't be cut along their length: where the brush touches one, it goes right across.)
+        /// </summary>
+        private void RubOut(IReadOnlyList<Point> path)
+        {
+            ShowBrush(path[path.Count - 1]);
+            var radius = _editor.BrushSize / 2 / _editor.Zoom;
+            double left = path.Min(p => p.X) - radius, top = path.Min(p => p.Y) - radius;
+            double right = path.Max(p => p.X) + radius, bottom = path.Max(p => p.Y) + radius;
+
+            var cut = new List<InkStroke>();
+            var pieces = new List<InkStroke>();
+            var piecePoints = new List<List<InkPoint>>();
+            foreach (var stroke in Ink.Strokes)
+            {
+                var bounds = InkGeometry.Bounds(stroke);
+                if (bounds.Right < left || bounds.Left > right || bounds.Bottom < top || bounds.Top > bottom) continue;
+                var attributes = stroke.DrawingAttributes;
+                var points = _pieces.TryGetValue(stroke, out var known) ? known : InkGeometry.CenterLine(stroke);
+                if (InkGeometry.Cut(points, attributes, path, radius) is not { } runs) continue;
+                cut.Add(stroke);
+                // (The points are already along the smoothed curve: smoothed again, the pieces would creep off it.)
+                attributes.FitToCurve = false;
+                pieces.AddRange(StrokesOf(runs, attributes));
+                piecePoints.AddRange(runs);
+            }
+            if (cut.Count == 0) return;
+
+            foreach (var stroke in cut)
+            {
+                // (What's undone is the strokes as they were before the gesture, not the pieces it made on the way.)
+                if (!_pieces.Remove(stroke)) _erased.Add(stroke);
+            }
+            Ink.Remove(cut);
+            var added = Ink.Add(pieces);
+            for (var i = 0; i < added.Count; i++) _pieces[added[i]] = piecePoints[i];
+        }
+
+        /// <summary>Shows the eraser's brush round a point, its real size, or hides it (null).</summary>
+        private void ShowBrush(Point? at)
+        {
+            if (at is not Point center)
+            {
+                if (_brush != null) _overlay.Children.Remove(_brush);
+                _brush = null;
+                return;
+            }
+            if (_brush == null)
+            {
+                // (On the page, which is white in both themes.)
+                _brush = new Ellipse
+                {
+                    Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 96, 96, 96)),
+                    Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(96, 255, 255, 255)),
+                    IsHitTestVisible = false,
+                };
+                _overlay.Children.Add(_brush);
+            }
+            var size = _editor.BrushSize / _editor.Zoom;
+            _brush.StrokeThickness = 1.25 / _editor.Zoom;
+            _brush.Width = _brush.Height = size;
+            Canvas.SetLeft(_brush, center.X - size / 2);
+            Canvas.SetTop(_brush, center.Y - size / 2);
         }
 
         #endregion
@@ -597,7 +694,12 @@ namespace Sheet_Music_App.Ink
             foreach (var stroke in _selection.Skip(1)) bounds.Union(InkGeometry.Bounds(stroke));
             // A little room around it, to grab it by.
             var margin = 4 / _editor.Zoom;
-            return new Rect(bounds.X - margin, bounds.Y - margin, bounds.Width + 2 * margin, bounds.Height + 2 * margin);
+            var room = new Rect(bounds.X - margin, bounds.Y - margin, bounds.Width + 2 * margin, bounds.Height + 2 * margin);
+            // Within the page, so its outline shows all round ink cut at the page's edge.
+            var inset = 1 / _editor.Zoom;
+            var onPage = room;
+            onPage.Intersect(new Rect(inset, inset, Math.Max(0, PageSize.Width - 2 * inset), Math.Max(0, PageSize.Height - 2 * inset)));
+            return onPage.IsEmpty ? room : onPage;
         }
 
         private void UpdateSelectionBox()
@@ -738,31 +840,67 @@ namespace Sheet_Music_App.Ink
                 return;
             }
             var old = _selection.ToList();
-            // Where it's dropped: the page its middle is over (or nearest), and all of it on that page.
-            var bounds = BoundsOf(old);
-            var target = _editor.PageAt(this, new Point(bounds.X + bounds.Width / 2 + dx, bounds.Y + bounds.Height / 2 + dy), out var middle);
-            var left = Fit(middle.X - bounds.Width / 2, bounds.Width, target.PageSize.Width);
-            var top = Fit(middle.Y - bounds.Height / 2, bounds.Height, target.PageSize.Height);
-            var moved = PageInk.Moved(old, left - bounds.X, top - bounds.Y);
-            // (Taking the old strokes off drops the selection; the moved ones are selected again after.)
-            Ink.Remove(old);
-            if (ReferenceEquals(target, this))
+            // Cut up by page: what's over each page goes to that page, and what's over none (past the edges, or between two
+            // pages) is cropped off.
+            var moved = PageInk.Moved(old, dx, dy);
+            var pieces = new List<(PageInkLayer Page, List<InkStroke> Strokes)>();
+            foreach (var (page, offset) in _editor.PagesFrom(this))
             {
-                var added = Ink.Add(moved);
-                _editor.History.Record(new InkChange("move ink", Ink, added, old));
-                _editor.Select(this, added);
+                var there = moved.SelectMany(s => PiecesOn(s, offset, page.PageSize)).ToList();
+                if (there.Count > 0) pieces.Add((page, there));
+            }
+            if (pieces.Count == 0)
+            {
+                // Dropped off every page: cropping would leave nothing, so it goes back where it was.
+                UpdateSelectionBox();
                 return;
             }
-            // To another page: off this one, onto that one, as one change.
-            target.EnsureRendered();
-            var addedThere = target.Ink.Add(moved);
-            _editor.History.Record(new CombinedChange("move ink",
-                new InkChange("move ink", Ink, Array.Empty<InkStroke>(), old),
-                new InkChange("move ink", target.Ink, addedThere, Array.Empty<InkStroke>())));
-            _editor.Select(target, addedThere);
+
+            // Off this page, and each piece onto its page, as one change. (Taking the old strokes off drops the selection.)
+            Ink.Remove(old);
+            var changes = new List<IUndoableChange>();
+            var addedTo = new List<(PageInkLayer Page, IReadOnlyList<InkStroke> Strokes)>();
+            if (!pieces.Any(p => ReferenceEquals(p.Page, this))) changes.Add(new InkChange("move ink", Ink, Array.Empty<InkStroke>(), old));
+            foreach (var (page, strokes) in pieces)
+            {
+                page.EnsureRendered();
+                var added = page.Ink.Add(strokes);
+                addedTo.Add((page, added));
+                changes.Add(new InkChange("move ink", page.Ink, added, ReferenceEquals(page, this) ? old : Array.Empty<InkStroke>()));
+            }
+            _editor.History.Record(changes.Count == 1 ? changes[0] : new CombinedChange("move ink", changes.ToArray()));
+
+            // Selected again: the pieces on the page its middle is over (only one page has a selection), or else on the
+            // page with the most.
+            var bounds = BoundsOf(moved);
+            var middlePage = _editor.PageAt(this, new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), out _);
+            var select = addedTo.FirstOrDefault(p => ReferenceEquals(p.Page, middlePage));
+            if (select.Page == null) select = addedTo.MaxBy(p => p.Strokes.Count);
+            _editor.Select(select.Page, select.Strokes);
         }
 
-        private static Rect BoundsOf(IEnumerable<InkStroke> strokes)
+        /// <summary>
+        /// The parts of a stroke that are on a page, as strokes there: <paramref name="offset"/> is where the stroke's own
+        /// page's corner is on that page. Cut so that all that shows on the page is kept: a stroke's middle can be past the
+        /// edge by half its width, with its side still on the page (a page shows nothing outside its edges).
+        /// </summary>
+        private static List<InkStroke> PiecesOn(InkStroke stroke, Point offset, Size page)
+        {
+            var bounds = stroke.BoundingRect;
+            var attributes = stroke.DrawingAttributes;
+            double overX = attributes.Size.Width / 2, overY = attributes.Size.Height / 2;
+            if (bounds.Right + offset.X < -overX || bounds.Bottom + offset.Y < -overY
+                || bounds.Left + offset.X > page.Width + overX || bounds.Top + offset.Y > page.Height + overY)
+            {
+                return new List<InkStroke>();
+            }
+            var points = stroke.GetInkPoints()
+                .Select(p => new InkPoint(new Point(p.Position.X + offset.X, p.Position.Y + offset.Y), p.Pressure, p.TiltX, p.TiltY, p.Timestamp))
+                .ToList();
+            return StrokesOf(OnPage(points, new Rect(-overX, -overY, page.Width + 2 * overX, page.Height + 2 * overY)), attributes);
+        }
+
+        internal static Rect BoundsOf(IEnumerable<InkStroke> strokes)
         {
             Rect? bounds = null;
             foreach (var stroke in strokes)
@@ -777,11 +915,6 @@ namespace Sheet_Music_App.Ink
             }
             return bounds ?? new Rect();
         }
-
-        // Where something this long starts, nearest where it was wanted, to be all on a page this long (its start, if it's
-        // longer than the page).
-        private static double Fit(double start, double length, double page) =>
-            length >= page ? 0 : Math.Clamp(start, 0, page - length);
 
         private static Brush SelectionBrush() =>
             Application.Current.Resources.TryGetValue("AccentFillColorDefaultBrush", out var brush) && brush is Brush b

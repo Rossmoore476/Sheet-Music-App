@@ -58,8 +58,20 @@ namespace Sheet_Music_App.Storage
         /// <summary>The pens on the Draw tab, in order, or null for the ones a new user starts with (PenPreset.Defaults).</summary>
         public List<PenPreset>? Pens { get; set; }
 
-        /// <summary>The Draw tab's highlighter, or null for the yellow one a new user starts with.</summary>
+        /// <summary>The highlighters on the Draw tab, in order, or null for the ones a new user starts with (PenPreset.DefaultHighlighters).</summary>
+        public List<PenPreset>? Highlighters { get; set; }
+
+        /// <summary>The highlighter saved while the Draw tab had only one: read, to be the first of <see cref="Highlighters"/>, and not saved again.</summary>
         public PenPreset? Highlighter { get; set; }
+
+        /// <summary>Whether the eraser rubs out only the ink under it (Erase brush) rather than whole strokes (Erase stroke).</summary>
+        public bool EraseWithBrush { get; set; }
+
+        /// <summary>How wide the eraser's brush is (InkEditor.BrushSizes), or null for the usual.</summary>
+        public double? EraserBrushSize { get; set; }
+
+        /// <summary>Colors made with More colors ("#RRGGBB"), newest first: the last row of the Draw tab's Colors.</summary>
+        public List<string>? CustomColors { get; set; }
 
         /// <summary>Whether a finger draws on the music (Draw > Draw with touch) rather than scrolling it.</summary>
         public bool DrawWithTouch { get; set; }

@@ -133,6 +133,13 @@ namespace Sheet_Music_App.Storage
         /// <summary>The ink on a page if it's been loaded or drawn, else null.</summary>
         public PageInk? FindInk(Guid pdfId, int pageIndex) => _pages.TryGetValue((pdfId, pageIndex), out var ink) ? ink : null;
 
+        /// <summary>The pages of these PDFs with ink on them, of those loaded: shown, or trimmed off their PDF.</summary>
+        public IReadOnlyList<PageInk> InkOn(IEnumerable<Guid> pdfIds)
+        {
+            var ids = pdfIds.ToHashSet();
+            return _pages.Values.Where(ink => ids.Contains(ink.PdfId) && !ink.IsEmpty).ToList();
+        }
+
         private void Track(PageInk ink)
         {
             _pages[(ink.PdfId, ink.PageIndex)] = ink;

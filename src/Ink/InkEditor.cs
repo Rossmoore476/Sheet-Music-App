@@ -14,7 +14,7 @@ namespace Sheet_Music_App.Ink
         Select,
         /// <summary>Drawing a loop selects the strokes inside it.</summary>
         Lasso,
-        /// <summary>Strokes touched are erased, whole.</summary>
+        /// <summary>Strokes touched are erased: whole, or only where touched (<see cref="InkEditor.EraseWithBrush"/>).</summary>
         Eraser,
         /// <summary>Draws with the chosen pen (<see cref="InkEditor.ActivePen"/>).</summary>
         Pen,
@@ -76,6 +76,37 @@ namespace Sheet_Music_App.Ink
             }
         }
 
+        /// <summary>The sizes of the eraser's brush offered: how wide it is on screen, whatever the zoom.</summary>
+        public static IReadOnlyList<double> BrushSizes { get; } = new[] { 6.0, 10, 16, 24, 36, 52 };
+        public const double DefaultBrushSize = 16;
+
+        private bool _eraseWithBrush;
+        private double _brushSize = DefaultBrushSize;
+
+        /// <summary>The eraser rubs out only the ink under it, as a brush, rather than each whole stroke it touches.</summary>
+        public bool EraseWithBrush
+        {
+            get => _eraseWithBrush;
+            set
+            {
+                if (value == _eraseWithBrush) return;
+                _eraseWithBrush = value;
+                ToolChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        /// <summary>How wide the eraser's brush is, on screen (<see cref="BrushSizes"/>).</summary>
+        public double BrushSize
+        {
+            get => _brushSize;
+            set
+            {
+                if (value == _brushSize || double.IsNaN(value)) return;
+                _brushSize = Math.Clamp(value, BrushSizes[0], BrushSizes[BrushSizes.Count - 1]);
+                ToolChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
         /// <summary>The document's zoom: what's sized on screen (the eraser, the selection's outline) is divided by it.</summary>
         public double Zoom
         {
@@ -114,21 +145,11 @@ namespace Sheet_Music_App.Ink
         internal PageInkLayer PageAt(PageInkLayer from, Point point, out Point there)
         {
             var best = from;
-            var bestDistance = DistanceTo(point, from.PageSize);
+            var bestDistance = double.MaxValue;
             there = point;
-            foreach (var layer in _layers)
+            foreach (var (layer, offset) in PagesFrom(from))
             {
-                if (ReferenceEquals(layer, from) || layer.XamlRoot != from.XamlRoot) continue;
-                Point onLayer;
-                try
-                {
-                    onLayer = from.TransformToVisual(layer).TransformPoint(point);
-                }
-                catch (ArgumentException)
-                {
-                    // (Not in the same tree any more.)
-                    continue;
-                }
+                var onLayer = new Point(point.X + offset.X, point.Y + offset.Y);
                 var distance = DistanceTo(onLayer, layer.PageSize);
                 if (distance < bestDistance)
                 {
@@ -138,6 +159,29 @@ namespace Sheet_Music_App.Ink
                 }
             }
             return best;
+        }
+
+        /// <summary>
+        /// The pages on screen with <paramref name="from"/>, itself first, each with where <paramref name="from"/>'s corner is
+        /// on it: what to add to a point on <paramref name="from"/> for the same place on that page.
+        /// </summary>
+        internal IReadOnlyList<(PageInkLayer Layer, Point Offset)> PagesFrom(PageInkLayer from)
+        {
+            var pages = new List<(PageInkLayer, Point)> { (from, new Point(0, 0)) };
+            foreach (var layer in _layers)
+            {
+                if (ReferenceEquals(layer, from) || layer.XamlRoot != from.XamlRoot) continue;
+                try
+                {
+                    // (All at the document's one zoom, so a page's coordinates differ from another's only by an offset.)
+                    pages.Add((layer, from.TransformToVisual(layer).TransformPoint(new Point(0, 0))));
+                }
+                catch (ArgumentException)
+                {
+                    // (Not in the same tree any more.)
+                }
+            }
+            return pages;
         }
 
         // How far a point is outside a page (0 on it).
@@ -305,7 +349,11 @@ namespace Sheet_Music_App.Ink
         public bool DuplicateSelection()
         {
             if (SelectionLayer is not { } layer) return false;
-            Place(layer, PageInk.Moved(layer.Selection, CopyOffset, CopyOffset), "duplicate ink");
+            // (Back the other way by the page's right or bottom edge, so the copy isn't put off the page.)
+            var bounds = PageInkLayer.BoundsOf(layer.Selection);
+            var dx = bounds.Right + CopyOffset > layer.PageSize.Width && bounds.Left >= CopyOffset ? -CopyOffset : CopyOffset;
+            var dy = bounds.Bottom + CopyOffset > layer.PageSize.Height && bounds.Top >= CopyOffset ? -CopyOffset : CopyOffset;
+            Place(layer, PageInk.Moved(layer.Selection, dx, dy), "duplicate ink");
             return true;
         }
 
@@ -321,14 +369,19 @@ namespace Sheet_Music_App.Ink
 
         #endregion
 
-        /// <summary>Erases every stroke on a page (Eraser > Erase all ink on this page).</summary>
-        public void EraseAll(PageInk ink)
+        /// <summary>Erases every stroke on these pages (Erase all), undone as one.</summary>
+        public void EraseAll(IEnumerable<PageInk> pages)
         {
-            var strokes = ink.Strokes.ToList();
-            if (strokes.Count == 0) return;
-            if (_selectionLayer?.Ink == ink) ClearSelection();
-            ink.Remove(strokes);
-            History.Record(new InkChange("erase all", ink, Array.Empty<InkStroke>(), strokes));
+            ClearSelection();
+            var changes = new List<IUndoableChange>();
+            foreach (var ink in pages)
+            {
+                var strokes = ink.Strokes.ToList();
+                if (strokes.Count == 0) continue;
+                ink.Remove(strokes);
+                changes.Add(new InkChange("erase all", ink, Array.Empty<InkStroke>(), strokes));
+            }
+            if (changes.Count > 0) History.Record(new CombinedChange("erase all", changes.ToArray()));
         }
     }
 }

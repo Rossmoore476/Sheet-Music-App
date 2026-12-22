@@ -25,7 +25,7 @@ namespace Sheet_Music_App
     /// </summary>
     public sealed partial class ProjectFullscreenPage
     {
-        // How many of the Draw tab's pens the Home tab shows (its first ones), before the highlighter.
+        // How many of the Draw tab's pens the Home tab shows (its first ones), before the first highlighter.
         private const int HomePenCount = 3;
         // Pages either side of those in view whose ink is drawn ready, so scrolling on finds it there.
         private const int InkAhead = 3;
@@ -33,9 +33,12 @@ namespace Sheet_Music_App
         private AnnotationStore? _annotations;
         private InkEditor? _ink;
         private List<PenPreset> _pens = new();
-        private PenPreset _highlighter = PenPreset.DefaultHighlighter();
+        private List<PenPreset> _highlighters = new();
         // When the project's "last modified" was last moved on for annotation changes (not on every save while drawing).
         private DateTime _modifiedRecorded = DateTime.MinValue;
+
+        // Every PDF in the project, those of hidden pieces too (Erase all ink in project).
+        private IReadOnlyList<Guid> _allPdfIds = Array.Empty<Guid>();
 
         /// <summary>The open project's annotation history (for Undo and Redo in the title bar), once it has loaded.</summary>
         internal AnnotationHistory? AnnotationHistory => _ink?.History;
@@ -44,15 +47,23 @@ namespace Sheet_Music_App
 
         private void InitializeInk()
         {
-            FollowChecked(EraserChevron, EraserToolButton);
             FollowChecked(HomeEraserChevron, HomeEraserToolButton);
-            // Pens and the highlighter as saved. (Settings saved while the Draw tab offered pencils and several
-            // highlighters: a pencil becomes a pen, and the first highlighter is the highlighter.)
+            BuildColors();
+            EraserSizeSlider.Maximum = HomeEraserSizeSlider.Maximum = InkEditor.BrushSizes.Count - 1;
+            // Pens and highlighters as saved. (Settings saved while the Draw tab offered pencils: a pencil becomes a pen.
+            // Saved while it had one highlighter: that's the first, with the usual green, or yellow, beside it.)
             var saved = AppSettings.Current.Pens?.Where(p => p != null).ToList() ?? new List<PenPreset>();
             _pens = saved.Where(p => p.Kind != PenKind.Highlighter).Select(p => p.Normalized(PenKind.Pen)).ToList();
             if (_pens.Count == 0) _pens = PenPreset.Defaults();
-            _highlighter = (AppSettings.Current.Highlighter ?? saved.FirstOrDefault(p => p.Kind == PenKind.Highlighter))?.Normalized(PenKind.Highlighter)
-                ?? PenPreset.DefaultHighlighter();
+            _highlighters = AppSettings.Current.Highlighters?.Where(p => p != null).Select(p => p.Normalized(PenKind.Highlighter)).ToList() ?? new List<PenPreset>();
+            if (_highlighters.Count == 0)
+            {
+                _highlighters = PenPreset.DefaultHighlighters();
+                if ((AppSettings.Current.Highlighter ?? saved.FirstOrDefault(p => p.Kind == PenKind.Highlighter))?.Normalized(PenKind.Highlighter) is { } only)
+                {
+                    _highlighters = new List<PenPreset> { only, _highlighters.Last(p => p.Color != only.Color) };
+                }
+            }
             DrawWithTouchButton.IsChecked = AppSettings.Current.DrawWithTouch;
 
             AddInkAccelerator(VirtualKey.Z, VirtualKeyModifiers.Control, UndoAnnotation);
@@ -104,9 +115,10 @@ namespace Sheet_Music_App
                 await _annotations.FlushAsync();
                 _annotations = null;
             }
+            var allPdfIds = project.Pieces.SelectMany(p => p.Pdfs).Select(p => p.Id).ToList();
+            _allPdfIds = allPdfIds;
             if (_annotations == null)
             {
-                var allPdfIds = project.Pieces.SelectMany(p => p.Pdfs).Select(p => p.Id).ToList();
                 try
                 {
                     AnnotationStore.RemoveOrphans(projectFolder, allPdfIds);
@@ -121,6 +133,8 @@ namespace Sheet_Music_App
                 _annotations.SaveFailed += (_, message) => _saveError = message;
                 _annotations.UnsavedChanged += (_, _) => ReportSaveState();
                 _ink = new InkEditor(_annotations) { ActivePen = _pens.FirstOrDefault(), DrawWithTouch = AppSettings.Current.DrawWithTouch };
+                _ink.EraseWithBrush = AppSettings.Current.EraseWithBrush;
+                _ink.BrushSize = AppSettings.Current.EraserBrushSize ?? InkEditor.DefaultBrushSize;
                 _ink.ToolChanged += (_, _) => UpdateToolButtons();
                 _ink.SelectionChanged += (_, _) => UpdateCommandButtons();
                 _ink.History.Changed += (_, _) => UpdateCommandButtons();
@@ -296,11 +310,12 @@ namespace Sheet_Music_App
 
         private void EraserToolButton_Click(object sender, RoutedEventArgs e)
         {
-            // A click on the eraser when it's already the tool opens its menu (as a pen's does).
             if (_ink?.Tool == InkTool.Eraser)
             {
+                // A click on the eraser when it's already the tool opens its menu (as a pen's does): on the Draw tab, its
+                // brush's size, if it has one; on Home, all there is about it.
                 UpdateToolButtons();
-                FlyoutBase.ShowAttachedFlyout((FrameworkElement)sender);
+                if (ReferenceEquals(sender, HomeEraserToolButton) || _ink.EraseWithBrush) FlyoutBase.ShowAttachedFlyout((FrameworkElement)sender);
                 return;
             }
             SetTool(InkTool.Eraser);
@@ -310,14 +325,6 @@ namespace Sheet_Music_App
         {
             if (_ink != null) _ink.Tool = tool;
             UpdateToolButtons();
-        }
-
-        /// <summary>Erase all ink on this page: the page being read (under the middle of the view).</summary>
-        private void EraseAllMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            var index = GetCurrentPageIndex();
-            if (_ink == null || index < 0 || index >= _documentPages.Count) return;
-            if (_documentPages[index].InkLayer is { } layer) _ink.EraseAll(layer.Ink);
         }
 
         private void DrawWithTouchButton_Click(object sender, RoutedEventArgs e)
@@ -336,11 +343,128 @@ namespace Sheet_Music_App
             LassoToolButton.IsChecked = HomeLassoToolButton.IsChecked = tool == InkTool.Lasso;
             EraserToolButton.IsChecked = HomeEraserToolButton.IsChecked = tool == InkTool.Eraser;
             var pen = tool == InkTool.Pen ? _ink?.ActivePen : null;
-            HighlighterButton.IsChecked = pen != null && pen.Id == _highlighter.Id;
-            foreach (var button in PensPanel.Children.Concat(HomePensPanel.Children).OfType<ToggleButton>())
+            foreach (var button in PensPanel.Children.Concat(HighlightersPanel.Children).Concat(HomePensPanel.Children).OfType<ToggleButton>())
             {
                 button.IsChecked = pen != null && button.Tag is PenPreset preset && preset.Id == pen.Id;
             }
+            UpdateColors();
+            UpdateEraser();
+        }
+
+        #endregion
+
+        #region Eraser
+
+        private bool _updatingEraser;
+
+        private void EraseStrokeButton_Click(object sender, RoutedEventArgs e) => SetEraser(withBrush: false);
+
+        private void EraseBrushButton_Click(object sender, RoutedEventArgs e) => SetEraser(withBrush: true);
+
+        private void SetEraser(bool withBrush)
+        {
+            if (_ink != null) _ink.EraseWithBrush = withBrush;
+            AppSettings.Current.EraseWithBrush = withBrush;
+            AppSettings.Current.Save();
+            // (Also when it was chosen already: the click unchecked its button.)
+            UpdateEraser();
+        }
+
+        private void EraserSizeSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+        {
+            if (_updatingEraser || _ink == null) return;
+            _ink.BrushSize = InkEditor.BrushSizes[(int)Math.Clamp(Math.Round(e.NewValue), 0, InkEditor.BrushSizes.Count - 1)];
+            AppSettings.Current.EraserBrushSize = _ink.BrushSize;
+            AppSettings.Current.Save();
+        }
+
+        /// <summary>The Eraser section and the Home eraser's menu, as the eraser is: whole strokes or a brush, and its size.</summary>
+        private void UpdateEraser()
+        {
+            var brush = _ink?.EraseWithBrush ?? AppSettings.Current.EraseWithBrush;
+            var size = _ink?.BrushSize ?? InkEditor.DefaultBrushSize;
+            EraseStrokeButton.IsChecked = HomeEraseStrokeButton.IsChecked = !brush;
+            EraseBrushButton.IsChecked = HomeEraseBrushButton.IsChecked = brush;
+            EraserChevron.Opacity = brush && EraserToolButton.IsChecked == true ? 1 : 0;
+            HomeEraserSizePanel.Visibility = brush ? Visibility.Visible : Visibility.Collapsed;
+            EraserSizeText.Text = HomeEraserSizeText.Text = $"Brush size: {size.ToString("0", CultureInfo.CurrentCulture)}";
+            _updatingEraser = true;
+            EraserSizeSlider.Value = HomeEraserSizeSlider.Value = InkEditor.BrushSizes.Select((s, i) => (Distance: Math.Abs(s - size), Index: i)).Min().Index;
+            _updatingEraser = false;
+            ToolTipService.SetToolTip(EraserToolButton, brush
+                ? "Eraser: rub out the ink under the brush. Click again for its size."
+                : "Eraser: erase the strokes you touch");
+            ToolTipService.SetToolTip(HomeEraserToolButton, brush
+                ? "Eraser: rub out the ink under the brush. Click again for more."
+                : "Eraser: erase the strokes you touch. Click again for more.");
+        }
+
+        /// <summary>The page being read (under the middle of the view), and its number; null if there are none.</summary>
+        private (DocumentPage Page, int Number)? PageBeingRead()
+        {
+            var index = GetCurrentPageIndex();
+            return index < 0 || index >= _documentPages.Count ? null : (_documentPages[index], index + 1);
+        }
+
+        /// <summary>Erase all: only what has ink to erase can be chosen.</summary>
+        private void EraseAllFlyout_Opening(object sender, object e)
+        {
+            var reading = PageBeingRead();
+            var page = reading?.Page.InkLayer?.Ink.IsEmpty == false;
+            var piece = reading is { } r && _annotations?.InkOn(r.Page.Piece.Pdfs.Select(p => p.Id)).Count > 0;
+            // (A hidden piece's ink isn't loaded: its files say whether it has any.)
+            var project = _annotations is { } store && (store.InkOn(_allPdfIds).Count > 0
+                || _allPdfIds.Except(_pieces.SelectMany(p => p.Pdfs).Select(p => p.Id)).Any(id => AnnotationStore.AnnotatedPages(store.ProjectFolder, id).Count > 0));
+            ErasePageMenuItem.IsEnabled = HomeErasePageButton.IsEnabled = page;
+            ErasePieceMenuItem.IsEnabled = HomeErasePieceButton.IsEnabled = piece;
+            EraseProjectMenuItem.IsEnabled = HomeEraseProjectButton.IsEnabled = project;
+        }
+
+        private async void ErasePage_Click(object sender, RoutedEventArgs e)
+        {
+            if (PageBeingRead() is not { } reading || reading.Page.InkLayer is not { } layer) return;
+            await EraseAllAsync($"on page {reading.Number}", new[] { layer.Ink });
+        }
+
+        private async void ErasePiece_Click(object sender, RoutedEventArgs e)
+        {
+            if (PageBeingRead() is not { } reading || _annotations == null) return;
+            var piece = reading.Page.Piece;
+            var title = string.IsNullOrWhiteSpace(piece.Title) ? $"Piece {_pieces.IndexOf(piece) + 1}" : piece.Title;
+            await EraseAllAsync($"on '{title}'", _annotations.InkOn(piece.Pdfs.Select(p => p.Id)));
+        }
+
+        private async void EraseProject_Click(object sender, RoutedEventArgs e)
+        {
+            if (_annotations is not { } store) return;
+            try
+            {
+                // (Hidden pieces' ink too, which isn't loaded until now.)
+                await store.LoadAsync(_allPdfIds);
+            }
+            catch (Exception ex)
+            {
+                await Dialogs.ShowMessageAsync(this, "Couldn't erase the ink", ex.Message);
+                return;
+            }
+            await EraseAllAsync($"in '{ProjectName}'", store.InkOn(_allPdfIds));
+        }
+
+        /// <summary>
+        /// Asks, then erases all the ink on these pages (undone as one). Says so if some of it can't be seen: on pages
+        /// trimmed off their PDF, or in hidden pieces.
+        /// </summary>
+        private async Task EraseAllAsync(string where, IReadOnlyList<PageInk> pages)
+        {
+            (FlyoutBase.GetAttachedFlyout(HomeEraserToolButton) as Flyout)?.Hide();
+            if (_ink is not { } ink) return;
+            var shown = _documentPages.Select(p => p.InkLayer?.Ink).ToHashSet();
+            var text = $"Are you sure you would like to erase all ink {where}?";
+            if (pages.Any(p => !shown.Contains(p))) text += " This includes ink on pages or pieces that are hidden.";
+            var dialog = Dialogs.Create(this, "Erase all ink?", Dialogs.Text(text), "Erase", "Cancel", ContentDialogButton.Close);
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            // (Not if the project closed meanwhile.)
+            if (!_closed && ReferenceEquals(ink, _ink)) ink.EraseAll(pages);
         }
 
         #endregion
@@ -350,26 +474,27 @@ namespace Sheet_Music_App
         // The colors of the pen menu's More colors swatch, a rainbow.
         private static readonly string[] RainbowColors = { "#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#00C7BE", "#007AFF", "#AF52DE", "#FF2D92" };
 
-        /// <summary>Builds the Draw tab's pen buttons, its highlighter and colors, and the Home tab's pens.</summary>
+        /// <summary>Builds the buttons of the Draw tab's pens and highlighters, and of the Home tab's pens.</summary>
         private void UpdatePenButtons()
         {
             PensPanel.Children.Clear();
             foreach (var pen in _pens) PensPanel.Children.Add(CreatePenButton(pen, PenButtonWidth));
-            UpdateHighlighter();
+            HighlightersPanel.Children.Clear();
+            foreach (var highlighter in _highlighters) HighlightersPanel.Children.Add(CreatePenButton(highlighter, PenButtonWidth));
             UpdateHomePens();
             UpdateToolButtons();
         }
 
-        /// <summary>The Home tab's pens: the Draw tab's first ones, in its order, and the highlighter.</summary>
+        /// <summary>The Home tab's pens: the Draw tab's first ones, in its order, and its first highlighter.</summary>
         private void UpdateHomePens()
         {
             HomePensPanel.Children.Clear();
-            foreach (var pen in _pens.Take(HomePenCount).Append(_highlighter)) HomePensPanel.Children.Add(CreatePenButton(pen, PenButtonWidth));
+            foreach (var pen in _pens.Take(HomePenCount).Concat(_highlighters.Take(1))) HomePensPanel.Children.Add(CreatePenButton(pen, PenButtonWidth));
             UpdateToolButtons();
         }
 
         // The pens' and highlighter's buttons, on both tabs: narrower than the ribbon's large buttons (they have no
-        // captions to fit), so a row of them takes less room. (HighlighterButton's width in XAML matches.)
+        // captions to fit), so a row of them takes less room.
         private const double PenButtonWidth = 40;
 
         /// <summary>
@@ -379,9 +504,9 @@ namespace Sheet_Music_App
         /// </summary>
         private static FrameworkElement PenGraphic(PenPreset pen, ToggleButton button)
         {
-            // Drawn in the icon font's units (an icon is 256 across), at the ribbon's icon size (24), with its line weight.
+            // Drawn in the icon font's units (an icon is 256 across), at 24 DIPs across, with its line weight.
             const double Scale = 24.0 / 256;
-            const double Longer = 130;
+            const double Longer = 214;
             static string Y(double y) => (y + Longer).ToString(CultureInfo.InvariantCulture);
             // (The tip at the pen's opacity, so a faint pen looks faint; a highlighter's light colors shown solid.)
             var tip = new SolidColorBrush(pen.ColorValue) { Opacity = pen.IsHighlighter ? 1 : Math.Max(pen.EffectiveOpacity, 0.2) };
@@ -447,8 +572,7 @@ namespace Sheet_Music_App
 
         /// <summary>
         /// Shows a button's chevron only while it's checked (the tool in use, whose next click opens its menu); hidden, it
-        /// keeps its room, so nothing moves. Followed only while it's shown: the highlighter's button keeps its place as
-        /// its drawing is redone.
+        /// keeps its room, so nothing moves. Followed only while it's shown.
         /// </summary>
         private static void FollowChecked(FrameworkElement chevron, ToggleButton button)
         {
@@ -512,83 +636,202 @@ namespace Sheet_Music_App
             UpdateToolButtons();
         }
 
-        private void AddPenButton_Click(object sender, RoutedEventArgs e)
-        {
+        private void AddPenButton_Click(object sender, RoutedEventArgs e) =>
             // A copy of the pen in use (or a black pen), to change as wanted.
-            var pen = _ink?.ActivePen is { IsHighlighter: false } active ? active.Clone() : new PenPreset();
-            _pens.Add(pen);
+            AddPen(_pens, PensPanel, _ink?.ActivePen is { IsHighlighter: false } active ? active.Clone() : new PenPreset());
+
+        private void AddHighlighterButton_Click(object sender, RoutedEventArgs e) =>
+            AddPen(_highlighters, HighlightersPanel, _ink?.ActivePen is { IsHighlighter: true } active ? active.Clone() : PenPreset.DefaultHighlighter());
+
+        private void AddPen(List<PenPreset> pens, Panel panel, PenPreset pen)
+        {
+            pens.Add(pen);
             SavePens();
             UpdatePenButtons();
             UsePen(pen);
             // Straight to its settings: a new pen is added to be changed.
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (PensPanel.Children.OfType<ToggleButton>().FirstOrDefault(b => b.Tag == pen) is { } button) ShowPenFlyout(button, pen);
+                if (panel.Children.OfType<ToggleButton>().FirstOrDefault(b => b.Tag == pen) is { } button) ShowPenFlyout(button, pen);
             });
         }
 
         private void SavePens()
         {
             AppSettings.Current.Pens = _pens;
-            AppSettings.Current.Highlighter = _highlighter;
+            AppSettings.Current.Highlighters = _highlighters;
+            AppSettings.Current.Highlighter = null;
             AppSettings.Current.Save();
         }
 
         #endregion
 
-        #region Highlighter
+        #region Colors
 
-        /// <summary>The highlighter's button (a drawing of it, in its color) and the colors beside it.</summary>
-        private void UpdateHighlighter()
+        // The Draw tab's Colors, as built: each color's button, and the color it picks.
+        private readonly List<(Button Swatch, string Color)> _colorSwatches = new();
+        private const double ColorSwatchSize = 22;
+
+        /// <summary>Fills in the Draw tab's Colors: the palette's two rows, the user's own row, and the wheel of Add color.</summary>
+        private void BuildColors()
         {
-            HighlighterButton.Content = PenGraphic(_highlighter, HighlighterButton);
-            var description = _highlighter.Describe();
-            ToolTipService.SetToolTip(HighlighterButton, $"{description}. Click again for more.");
-            AutomationProperties.SetName(HighlighterButton, description);
+            for (var i = 0; i < PenPreset.PaletteColumns; i++) ColorsPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            for (var i = 0; i < 3; i++) ColorsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            DrawColorWheel();
+            BuildColorSwatches();
+        }
 
-            HighlighterColorsPanel.Children.Clear();
-            var swatches = PenPreset.SwatchesFor(PenKind.Highlighter);
-            for (var i = 0; i < swatches.Count; i++)
+        private void BuildColorSwatches()
+        {
+            ColorsPanel.Children.Clear();
+            _colorSwatches.Clear();
+
+            void Add(FrameworkElement element, int index)
             {
-                var color = swatches[i];
-                var index = i;
-                var chosen = PenPreset.Normalize(color) == _highlighter.Color;
-                var swatch = CreateSwatch(new SolidColorBrush(PenPreset.ParseColor(color)), chosen, 22, PenPreset.ColorName(color) + " highlighter", () =>
+                Grid.SetRow(element, index / PenPreset.PaletteColumns);
+                Grid.SetColumn(element, index % PenPreset.PaletteColumns);
+                ColorsPanel.Children.Add(element);
+            }
+
+            var custom = CustomColors();
+            var colors = PenPreset.Palette.Concat(custom.Select(c => (Color: c, Name: $"{PenPreset.ColorName(c)} ({c})"))).ToList();
+            for (var i = 0; i < colors.Count; i++)
+            {
+                var (color, name) = colors[i];
+                var swatch = CreateSwatch(new SolidColorBrush(PenPreset.ParseColor(color)), chosen: false, ColorSwatchSize, name, () => PickColor(color));
+                _colorSwatches.Add((swatch, color));
+                Add(swatch, i);
+            }
+            // The rest of the user's own row: empty circles, for the colors to come.
+            for (var i = custom.Count; i < PenPreset.PaletteColumns; i++)
+            {
+                var empty = new Ellipse { Width = ColorSwatchSize - 6, Height = ColorSwatchSize - 6, StrokeThickness = 1 };
+                empty.SetBinding(Shape.StrokeProperty, new Binding { Source = ThemeBrushes, Path = new PropertyPath(nameof(Border.BorderBrush)) });
+                Add(empty, PenPreset.Palette.Count + i);
+            }
+            UpdateColors();
+        }
+
+        /// <summary>The user's own colors, newest first (a row of them at most).</summary>
+        private static List<string> CustomColors() =>
+            (AppSettings.Current.CustomColors ?? new List<string>())
+                .Where(c => c != null).Select(PenPreset.Normalize).Distinct().Take(PenPreset.PaletteColumns).ToList();
+
+        /// <summary>Keeps a color the user made, first in the user's own row (unless it's among the colors already).</summary>
+        private void AddCustomColor(string color)
+        {
+            color = PenPreset.Normalize(color);
+            if (_colorSwatches.Any(s => s.Color == color) || PenPreset.SwatchesFor(PenKind.Highlighter).Contains(color)) return;
+            AppSettings.Current.CustomColors = CustomColors().Prepend(color).Take(PenPreset.PaletteColumns).ToList();
+            AppSettings.Current.Save();
+            BuildColorSwatches();
+        }
+
+        /// <summary>The pen (or highlighter) the colors are for: the one in use, or null with another tool.</summary>
+        private PenPreset? PenToColor => _ink is { Tool: InkTool.Pen } ? _ink.ActivePen : null;
+
+        /// <summary>The colors are offered while a pen or the highlighter is in use, with its color ringed; else greyed out.</summary>
+        private void UpdateColors()
+        {
+            var pen = PenToColor;
+            ColorsHost.IsEnabled = pen != null;
+            // (What isn't a control isn't greyed out by itself.)
+            ColorWheel.Opacity = pen != null ? 1 : 0.4;
+            foreach (var empty in ColorsPanel.Children.OfType<Ellipse>()) empty.Opacity = pen != null ? 1 : 0.4;
+            var current = pen == null ? null : PenPreset.Normalize(pen.Color);
+            foreach (var (swatch, color) in _colorSwatches) SetChosen(swatch, color == current);
+        }
+
+        private void PickColor(string color)
+        {
+            if (PenToColor is not { } pen) return;
+            pen.Color = PenPreset.Normalize(color);
+            SavePens();
+            UpdatePenButtons();
+            _ink!.ActivePen = pen;
+        }
+
+        /// <summary>The picker for any color, as the pen menu's More colors and Add color show it.</summary>
+        private static ColorPicker CreateColorPicker(Windows.UI.Color color) => new()
+        {
+            IsAlphaEnabled = false,
+            IsMoreButtonVisible = false,
+            IsColorChannelTextInputVisible = false,
+            IsHexInputVisible = true,
+            ColorSpectrumShape = ColorSpectrumShape.Box,
+            Color = color,
+        };
+
+        // The width of the pen menu, and of Add color's: the narrowest a ColorPicker fits in.
+        private const double PenMenuWidth = 312;
+
+        /// <summary>Add color: any color. Its Add color button puts it in the user's own row, and picks it for the pen in use.</summary>
+        private void AddColorButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (PenToColor is not { } pen) return;
+            var picker = CreateColorPicker(pen.ColorValue);
+            var add = new Button
+            {
+                Content = "Add color",
+                Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
+            var flyout = new Flyout
+            {
+                Content = new StackPanel { Spacing = 8, Width = PenMenuWidth, Children = { picker, add } },
+                Placement = FlyoutPlacementMode.Bottom,
+            };
+            add.Click += (_, _) =>
+            {
+                flyout.Hide();
+                var color = PenPreset.ToHex(picker.Color);
+                AddCustomColor(color);
+                PickColor(color);
+            };
+            flyout.ShowAt(AddColorButton);
+        }
+
+        /// <summary>
+        /// The wheel on Add color: every hue round it, paling to white in the middle. (XAML has no brush that turns through
+        /// colors round a point, so it's drawn in slices.)
+        /// </summary>
+        private void DrawColorWheel()
+        {
+            const int Slices = 72;
+            var radius = ColorWheel.Width / 2;
+            string At(double degrees)
+            {
+                var angle = degrees * Math.PI / 180;
+                return string.Create(CultureInfo.InvariantCulture, $"{radius + radius * Math.Sin(angle):0.###},{radius - radius * Math.Cos(angle):0.###}");
+            }
+            var middle = string.Create(CultureInfo.InvariantCulture, $"{radius},{radius}");
+            var arc = string.Create(CultureInfo.InvariantCulture, $"{radius},{radius}");
+            const double Step = 360.0 / Slices;
+            for (var i = 0; i < Slices; i++)
+            {
+                // (Each a little into the next, which is drawn over it, so no gap shows between them.)
+                var end = (i + (i < Slices - 1 ? 1.5 : 1)) * Step;
+                ColorWheel.Children.Add(new Path
                 {
-                    _highlighter.Color = PenPreset.Normalize(color);
-                    SavePens();
-                    UsePen(_highlighter);
-                    if (_ink?.ActivePen?.Id == _highlighter.Id) _ink.ActivePen = _highlighter;
-                    // (Not while this swatch's click is being handled: it would go from under it.)
-                    DispatcherQueue.TryEnqueue(() =>
-                    {
-                        UpdateHighlighter();
-                        UpdateHomePens();
-                        (HighlighterColorsPanel.Children.ElementAtOrDefault(index) as Control)?.Focus(FocusState.Programmatic);
-                    });
+                    Data = InkRendering.ParseGeometry($"M {middle} L {At(i * Step)} A {arc} 0 0 1 {At(end)} Z"),
+                    Fill = new SolidColorBrush(Hue((i + 0.5) * Step)),
                 });
-                Grid.SetRow(swatch, i / 3);
-                Grid.SetColumn(swatch, i % 3);
-                HighlighterColorsPanel.Children.Add(swatch);
             }
+            var white = new RadialGradientBrush();
+            white.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, 255, 255, 255), Offset = 0 });
+            white.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(0, 255, 255, 255), Offset = 0.9 });
+            ColorWheel.Children.Add(new Ellipse { Width = ColorWheel.Width, Height = ColorWheel.Height, Fill = white });
         }
 
-        private void HighlighterButton_Click(object sender, RoutedEventArgs e)
+        /// <summary>The pure color at a hue, in degrees.</summary>
+        private static Windows.UI.Color Hue(double degrees)
         {
-            if (_ink == null) return;
-            if (_ink.Tool == InkTool.Pen && _ink.ActivePen?.Id == _highlighter.Id)
+            byte Channel(double from)
             {
-                UpdateToolButtons();
-                ShowPenFlyout(HighlighterButton, _highlighter);
-                return;
+                var k = (from + degrees / 60) % 6;
+                return (byte)Math.Round(255 * (1 - Math.Clamp(Math.Min(k, 4 - k), 0, 1)));
             }
-            UsePen(_highlighter);
-        }
-
-        private void HighlighterButton_RightTapped(object sender, RightTappedRoutedEventArgs e)
-        {
-            e.Handled = true;
-            ShowPenFlyout(HighlighterButton, _highlighter);
+            return Windows.UI.Color.FromArgb(255, Channel(5), Channel(3), Channel(1));
         }
 
         #endregion
@@ -603,15 +846,11 @@ namespace Sheet_Music_App
         {
             var content = new Grid();
             // (Colors from ThemeBrushes, which follows the app's theme.)
-            if (chosen)
-            {
-                var ring = new Ellipse { StrokeThickness = 2 };
-                ring.SetBinding(Shape.StrokeProperty, new Binding { Source = ThemeBrushes, Path = new PropertyPath(nameof(Border.Background)) });
-                content.Children.Add(ring);
-            }
+            var ring = new Ellipse { StrokeThickness = 2 };
+            ring.SetBinding(Shape.StrokeProperty, new Binding { Source = ThemeBrushes, Path = new PropertyPath(nameof(Border.Background)) });
+            content.Children.Add(ring);
             var circle = new Ellipse
             {
-                Margin = new Thickness(chosen ? 4 : 3),
                 Fill = fill,
                 StrokeThickness = 1,
             };
@@ -629,7 +868,16 @@ namespace Sheet_Music_App
             ToolTipService.SetToolTip(swatch, name);
             AutomationProperties.SetName(swatch, name);
             swatch.Click += (_, _) => click();
+            SetChosen(swatch, chosen);
             return swatch;
+        }
+
+        /// <summary>Shows a color (CreateSwatch) as the one chosen, with its ring, or not.</summary>
+        private static void SetChosen(Button swatch, bool chosen)
+        {
+            var content = (Grid)swatch.Content;
+            content.Children[0].Opacity = chosen ? 1 : 0;
+            ((Ellipse)content.Children[1]).Margin = new Thickness(chosen ? 4 : 3);
         }
 
         private static Brush RainbowBrush()
@@ -649,8 +897,9 @@ namespace Sheet_Music_App
         private void ShowPenFlyout(FrameworkElement target, PenPreset pen)
         {
             var flyout = new Flyout { Placement = FlyoutPlacementMode.Bottom };
-            var panel = new StackPanel { Spacing = 8, Width = 296 };
+            var panel = new StackPanel { Spacing = 8, Width = PenMenuWidth };
             var changed = false;
+            var colorBefore = pen.Color;
 
             void Apply()
             {
@@ -663,16 +912,8 @@ namespace Sheet_Music_App
             panel.Children.Add(Heading("Color"));
             var swatches = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 36, ItemHeight = 36, MaximumRowsOrColumns = 8 };
             panel.Children.Add(swatches);
-            var picker = new ColorPicker
-            {
-                Visibility = Visibility.Collapsed,
-                IsAlphaEnabled = false,
-                IsMoreButtonVisible = false,
-                IsColorChannelTextInputVisible = false,
-                IsHexInputVisible = true,
-                ColorSpectrumShape = ColorSpectrumShape.Box,
-                Color = pen.ColorValue,
-            };
+            var picker = CreateColorPicker(pen.ColorValue);
+            picker.Visibility = Visibility.Collapsed;
             panel.Children.Add(picker);
 
             // Opacity.
@@ -771,14 +1012,15 @@ namespace Sheet_Music_App
                 FillSwatches();
             };
 
-            // Delete pen (not the last one, and not the highlighter).
-            if (!pen.IsHighlighter && _pens.Count > 1)
+            // Delete pen, or highlighter (not the last one).
+            var pens = pen.IsHighlighter ? _highlighters : _pens;
+            if (pens.Count > 1)
             {
-                var delete = new Button { Content = "Delete pen", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+                var delete = new Button { Content = pen.IsHighlighter ? "Delete highlighter" : "Delete pen", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
                 delete.Click += (_, _) =>
                 {
                     flyout.Hide();
-                    _pens.Remove(pen);
+                    pens.Remove(pen);
                     if (_ink?.ActivePen?.Id == pen.Id)
                     {
                         _ink.ActivePen = _pens.FirstOrDefault();
@@ -794,22 +1036,23 @@ namespace Sheet_Music_App
             flyout.Closed += (_, _) =>
             {
                 if (!changed) return;
+                // A color made with More colors joins the Draw tab's own colors.
+                if (pen.Color != colorBefore) AddCustomColor(pen.Color);
                 // Rebuilt, focus would move on to the next button: it stays on the pen (if it wasn't deleted).
-                // (Its button may be on the Draw tab or among Home's recent pens: the same one again, in the same place.
-                // The highlighter's button isn't rebuilt, only redrawn.)
+                // (Its button may be on the Draw tab or among Home's pens: the same one again, in the same place.)
                 var parent = target.Parent as Panel;
                 UpdatePenButtons();
-                if (ReferenceEquals(target, HighlighterButton))
-                {
-                    HighlighterButton.Focus(FocusState.Programmatic);
-                }
-                else if (parent?.Children.OfType<ToggleButton>().FirstOrDefault(b => b.Tag is PenPreset p && p.Id == pen.Id) is { } button)
+                if (parent?.Children.OfType<ToggleButton>().FirstOrDefault(b => b.Tag is PenPreset p && p.Id == pen.Id) is { } button)
                 {
                     button.Focus(FocusState.Programmatic);
                 }
                 else if (ReferenceEquals(parent, PensPanel))
                 {
                     AddPenButton.Focus(FocusState.Programmatic);
+                }
+                else if (ReferenceEquals(parent, HighlightersPanel))
+                {
+                    AddHighlighterButton.Focus(FocusState.Programmatic);
                 }
             };
             flyout.ShowAt(target);

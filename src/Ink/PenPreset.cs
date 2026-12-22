@@ -10,7 +10,7 @@ namespace Sheet_Music_App.Ink
 {
     /// <summary>
     /// What a pen draws like. Saved by name in the settings (so "Highlighter", and the order can change). The Draw tab has
-    /// pens and one highlighter; <see cref="Pencil"/> is only still here for ink and settings saved while it was offered.
+    /// pens and highlighters; <see cref="Pencil"/> is only still here for ink and settings saved while it was offered.
     /// </summary>
     [JsonConverter(typeof(JsonStringEnumConverter<PenKind>))]
     public enum PenKind
@@ -21,7 +21,7 @@ namespace Sheet_Music_App.Ink
     }
 
     /// <summary>
-    /// One of the user's pens on the Draw tab (or its highlighter): its color, opacity and size. Kept in the settings, so
+    /// One of the user's pens or highlighters on the Draw tab: its color, opacity and size. Kept in the settings, so
     /// the pens are the same in every project and from one run to the next, as Office keeps its pens.
     /// </summary>
     public sealed class PenPreset
@@ -78,10 +78,25 @@ namespace Sheet_Music_App.Ink
             ? new[] { 6.0, 9, 12, 16, 20, 26 }
             : new[] { 0.5, 1, 1.5, 2, 3, 4.5, 6 };
 
-        /// <summary>The colors offered (the pen menu's swatches, and the Highlighter group's colors).</summary>
+        /// <summary>The colors offered (the pen menu's swatches).</summary>
         public static IReadOnlyList<string> SwatchesFor(PenKind kind) => kind == PenKind.Highlighter
             ? new[] { "#FFE600", "#7CE04A", "#FF7EC7", "#59C8FF", "#FFA33A", "#B98CFF" }
             : new[] { "#000000", "#5C5C5C", "#D13438", "#E3008C", "#0063B1", "#00A2E8", "#107C10", "#8E562E", "#FF8C00", "#6B2FBF" };
+
+        /// <summary>
+        /// The Draw tab's Colors, for the pen or highlighter in use: a row of strong colors, and a row of light ones under
+        /// it, a lighter one below each. All the pen menu's colors and the highlighter's are among them.
+        /// </summary>
+        public static IReadOnlyList<(string Color, string Name)> Palette { get; } = new[]
+        {
+            ("#000000", "Black"), ("#5C5C5C", "Gray"), ("#880015", "Dark red"), ("#D13438", "Red"), ("#FF8C00", "Orange"),
+            ("#FFE600", "Yellow"), ("#107C10", "Green"), ("#00A2E8", "Light blue"), ("#0063B1", "Blue"), ("#6B2FBF", "Purple"),
+            ("#FFFFFF", "White"), ("#C3C3C3", "Light gray"), ("#8E562E", "Brown"), ("#FF7EC7", "Light pink"), ("#FFA33A", "Light orange"),
+            ("#EFE4B0", "Cream"), ("#7CE04A", "Light green"), ("#59C8FF", "Sky blue"), ("#B98CFF", "Lavender"), ("#E3008C", "Pink"),
+        };
+
+        /// <summary>The colors in each row of <see cref="Palette"/> (and how many custom colors are kept: one row).</summary>
+        public const int PaletteColumns = 10;
 
         /// <summary>The pens a new user starts with.</summary>
         public static List<PenPreset> Defaults() => new()
@@ -91,9 +106,17 @@ namespace Sheet_Music_App.Ink
             new PenPreset { Color = "#0063B1", Size = 1.5 },
         };
 
-        /// <summary>The highlighter a new user starts with: yellow.</summary>
+        /// <summary>A yellow highlighter.</summary>
         public static PenPreset DefaultHighlighter() =>
             new() { Kind = PenKind.Highlighter, Color = "#FFE600", Size = 12 };
+
+        /// <summary>The highlighters a new user starts with: yellow and green.</summary>
+        public static List<PenPreset> DefaultHighlighters()
+        {
+            var green = DefaultHighlighter();
+            green.Color = "#7CE04A";
+            return new List<PenPreset> { DefaultHighlighter(), green };
+        }
 
         public PenPreset Clone() => new() { Id = Guid.NewGuid(), Kind = Kind, Color = Color, Opacity = Opacity, Size = Size };
 
@@ -161,7 +184,7 @@ namespace Sheet_Music_App.Ink
             switch (Normalize(color))
             {
                 case "#000000": return "Black";
-                case "#5C5C5C": return "Grey";
+                case "#5C5C5C": return "Gray";
                 case "#D13438": return "Red";
                 case "#E3008C": return "Pink";
                 case "#0063B1": return "Blue";
@@ -176,12 +199,15 @@ namespace Sheet_Music_App.Ink
                 case "#59C8FF": return "Blue";
                 case "#FFA33A": return "Orange";
                 case "#B98CFF": return "Purple";
+                case "#880015": return "Dark red";
+                case "#C3C3C3": return "Light gray";
+                case "#EFE4B0": return "Cream";
             }
             // By hue, for a color picked from More colors.
             var c = ParseColor(color);
             double r = c.R / 255.0, g = c.G / 255.0, b = c.B / 255.0;
             double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
-            if (max - min < 0.12) return max < 0.25 ? "Black" : max > 0.85 ? "White" : "Grey";
+            if (max - min < 0.12) return max < 0.25 ? "Black" : max > 0.85 ? "White" : "Gray";
             double hue = max == r ? 60 * (((g - b) / (max - min)) % 6) : max == g ? 60 * ((b - r) / (max - min) + 2) : 60 * ((r - g) / (max - min) + 4);
             if (hue < 0) hue += 360;
             return hue switch
