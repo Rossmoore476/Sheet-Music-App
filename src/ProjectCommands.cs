@@ -96,7 +96,7 @@ namespace Sheet_Music_App
         {
             var dialog = Dialogs.Create(owner, "Delete project?",
                 Dialogs.Text("Are you sure you want to delete the project '" + projectName + "'? Its pieces and PDFs will be deleted too. This cannot be undone."),
-                "Delete", "Cancel", ContentDialogButton.Close);
+                "Delete", "Cancel", ContentDialogButton.Close, destructiveButton: ContentDialogButton.Primary);
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return false;
 
             try

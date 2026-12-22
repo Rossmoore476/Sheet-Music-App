@@ -734,7 +734,8 @@ namespace Sheet_Music_App
             var question = annotated
                 ? "Are you sure you want to delete the piece '" + card.DisplayTitle + "' and everything drawn on it? This cannot be undone."
                 : "Are you sure you want to delete the piece '" + card.DisplayTitle + "'? This cannot be undone.";
-            var dialog = CreateDialog("Delete piece?", Dialogs.Text(question), "Delete", "Cancel", ContentDialogButton.Close);
+            var dialog = CreateDialog("Delete piece?", Dialogs.Text(question), "Delete", "Cancel", ContentDialogButton.Close,
+                destructiveButton: ContentDialogButton.Primary);
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
             if (piece != null && projectFolder != null)
@@ -1150,7 +1151,7 @@ namespace Sheet_Music_App
             {
                 var dialog = CreateDialog("Discard this project?",
                     "It hasn't been added yet, so if you leave, its name, description and pieces will be lost.",
-                    "Discard", "Keep editing", ContentDialogButton.Close);
+                    "Discard", "Keep editing", ContentDialogButton.Close, destructiveButton: ContentDialogButton.Primary);
                 return await dialog.ShowAsync() == ContentDialogResult.Primary;
             }
             finally
@@ -1380,8 +1381,9 @@ namespace Sheet_Music_App
         }
 
         private ContentDialog CreateDialog(string title, object content, string? primaryButtonText, string closeButtonText,
-            ContentDialogButton defaultButton = ContentDialogButton.Primary) =>
-            Dialogs.Create(this, title, content, primaryButtonText, closeButtonText, defaultButton);
+            ContentDialogButton defaultButton = ContentDialogButton.Primary,
+            ContentDialogButton destructiveButton = ContentDialogButton.None) =>
+            Dialogs.Create(this, title, content, primaryButtonText, closeButtonText, defaultButton, destructiveButton);
 
         private Task ShowMessageAsync(string title, string text) => Dialogs.ShowMessageAsync(this, title, text);
 

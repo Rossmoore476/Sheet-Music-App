@@ -254,7 +254,7 @@ namespace Sheet_Music_App
                     await System.Threading.Tasks.Task.Delay(100);
                 }
                 var answer = await Dialogs.AskToSaveAsync(page, "Save your changes?",
-                    $"'{page.ProjectName}' has unsaved changes. If you don't save them, they'll be lost.");
+                    $"'{page.ProjectName}' has unsaved changes. If you don't save them, they'll be lost.", losesChanges: true);
                 if (answer == ContentDialogResult.Secondary) return true;
                 if (answer != ContentDialogResult.Primary) return false;
                 if (await page.SaveAsync()) return true;

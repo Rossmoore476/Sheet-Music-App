@@ -19,10 +19,18 @@ namespace Sheet_Music_App
         public static TextBlock Text(string text) =>
             new() { Text = text, TextWrapping = TextWrapping.Wrap, Width = ContentWidth };
 
+        /// <summary>
+        /// The colors of a destructive command, red when hovered or pressed (RedHoverResources.xaml), for a button made in
+        /// code: merged into its resources before it's shown.
+        /// </summary>
+        public static ResourceDictionary RedHover() => new() { Source = new Uri("ms-appx:///RedHoverResources.xaml") };
+
+        /// <param name="destructiveButton">The button that loses something for good, if one does: red when hovered.</param>
         public static ContentDialog Create(FrameworkElement owner, string title, object content, string? primaryButtonText,
-            string closeButtonText, ContentDialogButton defaultButton = ContentDialogButton.Primary)
+            string closeButtonText, ContentDialogButton defaultButton = ContentDialogButton.Primary,
+            ContentDialogButton destructiveButton = ContentDialogButton.None)
         {
-            var dialog = new ContentDialog
+            var dialog = new RedButtonDialog(destructiveButton)
             {
                 Title = title,
                 Content = content,
@@ -35,9 +43,11 @@ namespace Sheet_Music_App
         }
 
         /// <summary>Asks whether to save first: Save (Primary), Don't save (Secondary), or Cancel (None).</summary>
-        public static async Task<ContentDialogResult> AskToSaveAsync(FrameworkElement owner, string title, string text)
+        /// <param name="losesChanges">Not saving loses the changes for good: Don't save is red when hovered.</param>
+        public static async Task<ContentDialogResult> AskToSaveAsync(FrameworkElement owner, string title, string text, bool losesChanges)
         {
-            var dialog = Create(owner, title, Text(text), "Save", "Cancel");
+            var dialog = Create(owner, title, Text(text), "Save", "Cancel",
+                destructiveButton: losesChanges ? ContentDialogButton.Secondary : ContentDialogButton.None);
             dialog.SecondaryButtonText = "Don't save";
             return await dialog.ShowAsync();
         }
@@ -63,6 +73,24 @@ namespace Sheet_Music_App
             // A dialog isn't inside the page, so it doesn't follow the app's theme (Settings sets it on the window's
             // content) unless told to: after a switch from the system's theme it kept the system's.
             dialog.RequestedTheme = owner.ActualTheme;
+        }
+    }
+
+    /// <summary>A dialog with one of its buttons red when hovered or pressed.</summary>
+    internal sealed partial class RedButtonDialog : ContentDialog
+    {
+        private readonly ContentDialogButton _red;
+
+        public RedButtonDialog(ContentDialogButton red) => _red = red;
+
+        protected override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            // (Now, while the button hasn't its own template yet: it looks its colors up as that's applied.)
+            if (_red != ContentDialogButton.None && GetTemplateChild(_red + "Button") is Button button)
+            {
+                button.Resources.MergedDictionaries.Add(Dialogs.RedHover());
+            }
         }
     }
 }

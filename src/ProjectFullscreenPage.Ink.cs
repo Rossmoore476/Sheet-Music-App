@@ -480,7 +480,8 @@ namespace Sheet_Music_App
             var shown = _documentPages.Select(p => p.InkLayer?.Ink).ToHashSet();
             var text = $"Are you sure you would like to erase all ink {where}?";
             if (pages.Any(p => !shown.Contains(p))) text += " This includes ink on pages or pieces that are hidden.";
-            var dialog = Dialogs.Create(this, "Erase all ink?", Dialogs.Text(text), "Erase", "Cancel", ContentDialogButton.Close);
+            var dialog = Dialogs.Create(this, "Erase all ink?", Dialogs.Text(text), "Erase", "Cancel", ContentDialogButton.Close,
+                destructiveButton: ContentDialogButton.Primary);
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
             // (Not if the project closed meanwhile.)
             if (!_closed && ReferenceEquals(ink, _ink)) ink.EraseAll(pages);
@@ -1036,6 +1037,7 @@ namespace Sheet_Music_App
             if (pens.Count > 1)
             {
                 var delete = new Button { Content = pen.IsHighlighter ? "Delete highlighter" : "Delete pen", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+                delete.Resources.MergedDictionaries.Add(Dialogs.RedHover());
                 delete.Click += (_, _) =>
                 {
                     flyout.Hide();

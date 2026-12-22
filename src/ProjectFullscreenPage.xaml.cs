@@ -742,7 +742,7 @@ namespace Sheet_Music_App
                 if (!AppSettings.Current.AutoSave)
                 {
                     var answer = await Dialogs.AskToSaveAsync(this, "Save your changes first?",
-                        $"'{ProjectName}' has unsaved changes. If you don't save them, they'll be left out.");
+                        $"'{ProjectName}' has unsaved changes. If you don't save them, they'll be left out.", losesChanges: false);
                     if (answer == ContentDialogResult.None) return null;
                     if (answer == ContentDialogResult.Secondary) return await LoadSavedAsync();
                 }
