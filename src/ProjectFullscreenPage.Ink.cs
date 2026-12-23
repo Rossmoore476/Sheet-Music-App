@@ -142,6 +142,8 @@ namespace Sheet_Music_App
                 ConnectText(_ink);
                 ConnectStatusBar(_ink);
                 _ink.SelectionChanged += (_, _) => UpdateRulers();
+                _ink.ShownChanged += (_, _) => UpdateShownBoxes();
+                UpdateShownBoxes();
                 UpdateToolButtons();
                 MainWindow.Current?.SetUndoTarget(this);
                 UpdateCommandButtons();
@@ -219,6 +221,29 @@ namespace Sheet_Music_App
             {
                 System.Diagnostics.Debug.WriteLine("Couldn't record that the project changed: " + ex);
             }
+        }
+
+        #endregion
+
+        #region Showing and hiding
+
+        // View > Show > Ink and Text. Not saved: a project always opens with everything shown, so nothing seems to be lost.
+        // (Symbols is there for when there are symbols: until then it does nothing.)
+        private void ShowInkCheckBox_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ink != null) _ink.ShowInk = ShowInkCheckBox.IsChecked == true;
+        }
+
+        private void ShowTextCheckBox_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ink != null) _ink.ShowText = ShowTextCheckBox.IsChecked == true;
+        }
+
+        /// <summary>As they're shown: also when one was shown again by using it.</summary>
+        private void UpdateShownBoxes()
+        {
+            ShowInkCheckBox.IsChecked = _ink?.ShowInk != false;
+            ShowTextCheckBox.IsChecked = _ink?.ShowText != false;
         }
 
         #endregion

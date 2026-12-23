@@ -16,7 +16,7 @@ namespace Sheet_Music_App
         {
             // (After its own handler, which can fit the pages to its new size.)
             PdfScrollViewer.SizeChanged += (_, _) => UpdateRulers();
-            MetricRulerCheckBox.IsChecked = AppSettings.Current.MetricRuler;
+            MetricRulerButton.IsChecked = AppSettings.Current.MetricRuler;
             ShowRulers(AppSettings.Current.ShowRuler);
         }
 
@@ -28,16 +28,16 @@ namespace Sheet_Music_App
             AppSettings.Current.Save();
         }
 
-        private void MetricRulerCheckBox_Click(object sender, RoutedEventArgs e)
+        private void MetricRulerButton_Click(object sender, RoutedEventArgs e)
         {
-            AppSettings.Current.MetricRuler = MetricRulerCheckBox.IsChecked == true;
+            AppSettings.Current.MetricRuler = MetricRulerButton.IsChecked == true;
             AppSettings.Current.Save();
             UpdateRulers();
         }
 
         private void ShowRulers(bool show)
         {
-            RulerCheckBox.IsChecked = MetricRulerCheckBox.IsEnabled = show;
+            RulerCheckBox.IsChecked = MetricRulerButton.IsEnabled = show;
             TopRuler.Visibility = LeftRuler.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             UpdateRulers();
         }
@@ -55,7 +55,7 @@ namespace Sheet_Music_App
             // (Inside the card's border.)
             var corner = page.Card.TransformToVisual(PdfScrollViewer).TransformPoint(new Point(1, 1));
             var zoom = PdfScrollViewer.ZoomFactor;
-            var metric = MetricRulerCheckBox.IsChecked == true;
+            var metric = MetricRulerButton.IsChecked == true;
             TopRuler.ShowPage(corner.X, page.Size.Width, zoom, metric);
             LeftRuler.ShowPage(corner.Y, page.Size.Height, zoom, metric);
         }

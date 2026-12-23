@@ -47,6 +47,8 @@ namespace Sheet_Music_App.Ink
             get => _tool;
             set
             {
+                // (Also when it's the tool already: it's been picked to use.)
+                ShowWhatItWorksOn(value);
                 if (value == _tool) return;
                 FinishTyping();
                 _tool = value;
@@ -108,6 +110,48 @@ namespace Sheet_Music_App.Ink
                 _brushSize = Math.Clamp(value, BrushSizes[0], BrushSizes[BrushSizes.Count - 1]);
                 ToolChanged?.Invoke(this, EventArgs.Empty);
             }
+        }
+
+        private bool _showInk = true, _showText = true;
+
+        /// <summary>
+        /// Whether the pages show their ink. Hidden, it's still there, but can't be clicked or lassoed; and it shows again once any
+        /// of it changes (drawn, erased, pasted or undone).
+        /// </summary>
+        public bool ShowInk
+        {
+            get => _showInk;
+            set
+            {
+                if (value == _showInk) return;
+                // (What's hidden doesn't stay selected.)
+                if (!value && SelectionLayer?.Selection.Count > 0) ClearSelection();
+                _showInk = value;
+                ShownChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        /// <summary>Whether the pages show their text boxes: as <see cref="ShowInk"/>.</summary>
+        public bool ShowText
+        {
+            get => _showText;
+            set
+            {
+                if (value == _showText) return;
+                if (!value && (IsTyping || SelectedBoxes.Count > 0)) ClearSelection();
+                _showText = value;
+                ShownChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        /// <summary>The ink or the text boxes were hidden, or shown again.</summary>
+        public event EventHandler? ShownChanged;
+
+        /// <summary>Before a tool is used: what it adds or erases is shown. (Select and Lasso only work on what's shown.)</summary>
+        internal void ShowWhatItWorksOn(InkTool tool)
+        {
+            if (tool is InkTool.Pen or InkTool.Eraser) ShowInk = true;
+            else if (tool == InkTool.TextBox) ShowText = true;
         }
 
         /// <summary>The document's zoom: what's sized on screen (the eraser, the selection's outline) is divided by it.</summary>

@@ -89,6 +89,8 @@ namespace Sheet_Music_App.Ink
 
         private void Texts_Changed(object? sender, EventArgs e)
         {
+            // (As for ink.)
+            _editor.ShowText = true;
             if (_rendered) RenderTexts();
             // The one being typed in has gone: so has the typing.
             if (_typingId is Guid typing && Texts.Find(typing) == null)
@@ -108,9 +110,10 @@ namespace Sheet_Music_App.Ink
 
         #region Selecting them
 
-        /// <summary>The topmost text box at a point.</summary>
+        /// <summary>The topmost text box at a point (none while they're hidden).</summary>
         private TextBoxItem? BoxAt(Point point)
         {
+            if (!_editor.ShowText) return null;
             // (A little beyond it counts, on screen, as for ink.)
             var margin = 2 / _editor.Zoom;
             return Texts.Boxes.LastOrDefault(b => Grown(TextBoxLayout.BoundsOf(b), margin).Contains(point));
@@ -139,7 +142,7 @@ namespace Sheet_Music_App.Ink
         /// <summary>The text boxes a lasso selects: those it touches (crossing), or only those wholly inside.</summary>
         private List<Guid> BoxesInLoop(IReadOnlyList<Point> loop, bool crossing)
         {
-            if (loop.Count < 3) return new List<Guid>();
+            if (loop.Count < 3 || !_editor.ShowText) return new List<Guid>();
             return Texts.Boxes.Where(box =>
             {
                 var area = TextBoxLayout.BoundsOf(box);

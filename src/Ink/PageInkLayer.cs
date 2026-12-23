@@ -92,6 +92,8 @@ namespace Sheet_Music_App.Ink
                 ShowBrush(null);
             };
             _editor.ZoomChanged += (_, _) => UpdateSelectionBox();
+            _editor.ShownChanged += (_, _) => ShowOrHide();
+            ShowOrHide();
 
             Loaded += (_, _) => _editor.Register(this);
             Unloaded += (_, _) => _editor.Unregister(this);
@@ -126,6 +128,13 @@ namespace Sheet_Music_App.Ink
             RenderTexts();
         }
 
+        /// <summary>Shows the ink and the text boxes, or not (View > Show).</summary>
+        private void ShowOrHide()
+        {
+            _highlights.Visibility = _strokes.Visibility = _editor.ShowInk ? Visibility.Visible : Visibility.Collapsed;
+            _texts.Visibility = _editor.ShowText ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private void RenderAll(ICollection<InkStroke>? leaveOut = null)
         {
             _strokes.Children.Clear();
@@ -149,6 +158,8 @@ namespace Sheet_Music_App.Ink
 
         private void Ink_Changed(object? sender, PageInkChangedEventArgs e)
         {
+            // (Changed while it's hidden, by a paste or an undo, say: so it's seen.)
+            _editor.ShowInk = true;
             // Strokes selected here that have gone (undone, or erased) aren't selected any more, nor is what was with them.
             if (_selection.Count > 0 && e.Removed.Any(_selection.Contains))
             {
@@ -216,12 +227,16 @@ namespace Sheet_Music_App.Ink
                 _editor.Select(this, _selection.ToList(), boxes);
                 return;
             }
-            var hit = Ink.HitPoint(position, SelectRadius / _editor.Zoom).LastOrDefault();
+            var hit = StrokeAt(position);
             if (hit == null) return;
             var strokes = _selection.ToList();
             if (!strokes.Remove(hit)) strokes.Add(hit);
             _editor.Select(this, strokes, _selectedBoxes.ToList());
         }
+
+        /// <summary>The topmost stroke at a point (none while the ink is hidden).</summary>
+        private InkStroke? StrokeAt(Point point) =>
+            _editor.ShowInk ? Ink.HitPoint(point, SelectRadius / _editor.Zoom).LastOrDefault() : null;
 
         private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
         {
@@ -237,7 +252,6 @@ namespace Sheet_Music_App.Ink
             var position = point.Position;
             var penOverride = device == PointerDeviceType.Pen ? PenOverride(properties) : null;
             var tool = penOverride ?? _editor.Tool;
-            var zoom = _editor.Zoom;
             var barrel = penOverride == InkTool.Lasso;
             // Ctrl+click with Select: the stroke clicked is added to the selection (or taken out), and nothing moves.
             var adding = tool == InkTool.Select && penOverride == null && e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control);
@@ -301,7 +315,7 @@ namespace Sheet_Music_App.Ink
                         break;
                     case InkTool.Select:
                         // The topmost stroke under the click, selected and ready to drag.
-                        var hit = Ink.HitPoint(position, SelectRadius / zoom).LastOrDefault();
+                        var hit = StrokeAt(position);
                         if (hit == null)
                         {
                             _editor.ClearSelection();
@@ -322,6 +336,8 @@ namespace Sheet_Music_App.Ink
             }
             e.Handled = true;
             if (selecting) _editor.FocusDocument();
+            // (Hidden since the tool was picked, or it's a pen's eraser end.)
+            else _editor.ShowWhatItWorksOn(tool);
             _gesture = gesture;
             _pointerId = e.Pointer.PointerId;
             _last = position;
@@ -737,7 +753,7 @@ namespace Sheet_Music_App.Ink
                 return;
             }
             if (_lassoByBarrel) _editor.ClearSelection();
-            var hits = Ink.HitLoop(loop, crossing);
+            var hits = _editor.ShowInk ? Ink.HitLoop(loop, crossing) : Array.Empty<InkStroke>();
             var boxes = BoxesInLoop(loop, crossing);
             if (hits.Count > 0 || boxes.Count > 0) _editor.Select(this, hits, boxes);
         }

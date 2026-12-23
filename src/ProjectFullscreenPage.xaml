@@ -1862,31 +1862,69 @@
                                             <RowDefinition Height="*" />
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
-                                        <Grid RowSpacing="1" Margin="{StaticResource RibbonStackMargin}">
+                                        <Grid RowSpacing="1" ColumnSpacing="8" Margin="{StaticResource RibbonStackMargin}">
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="*" />
                                                 <RowDefinition Height="*" />
                                                 <RowDefinition Height="*" />
                                             </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <!-- What's on the pages -->
+                                            <CheckBox x:Name="ShowInkCheckBox"
+                                                      Grid.Row="0"
+                                                      Style="{StaticResource RibbonCheckBoxStyle}"
+                                                      Content="Ink"
+                                                      ToolTipService.ToolTip="Show the ink on the pages. Drawing or erasing shows it again."
+                                                      AutomationProperties.Name="Show ink"
+                                                      Click="ShowInkCheckBox_Click" />
+                                            <CheckBox x:Name="ShowTextCheckBox"
+                                                      Grid.Row="1"
+                                                      Style="{StaticResource RibbonCheckBoxStyle}"
+                                                      Content="Text"
+                                                      ToolTipService.ToolTip="Show the text boxes on the pages. Adding one shows them again."
+                                                      AutomationProperties.Name="Show text"
+                                                      Click="ShowTextCheckBox_Click" />
+                                            <!-- (There are no symbols yet: this does nothing until there are.) -->
+                                            <CheckBox x:Name="ShowSymbolsCheckBox"
+                                                      Grid.Row="2"
+                                                      Style="{StaticResource RibbonCheckBoxStyle}"
+                                                      Content="Symbols"
+                                                      ToolTipService.ToolTip="Show the symbols on the pages"
+                                                      AutomationProperties.Name="Show symbols"
+                                                      IsChecked="True" />
+
+                                            <!-- What's around them -->
                                             <CheckBox x:Name="StatusBarCheckBox"
+                                                      Grid.Column="1"
                                                       Grid.Row="0"
                                                       Style="{StaticResource RibbonCheckBoxStyle}"
                                                       Content="Status bar"
                                                       ToolTipService.ToolTip="Show the tool, the pointer's place, the page and the zoom along the bottom"
                                                       Click="StatusBarCheckBox_Click" />
                                             <CheckBox x:Name="RulerCheckBox"
+                                                      Grid.Column="1"
                                                       Grid.Row="1"
                                                       Style="{StaticResource RibbonCheckBoxStyle}"
                                                       Content="Ruler"
                                                       ToolTipService.ToolTip="Show rulers along the top and left, for measuring the page"
                                                       Click="RulerCheckBox_Click" />
-                                            <!-- (Only with the ruler shown.) -->
-                                            <CheckBox x:Name="MetricRulerCheckBox"
-                                                      Grid.Row="2"
-                                                      Style="{StaticResource RibbonCheckBoxStyle}"
-                                                      Content="Metric ruler"
-                                                      ToolTipService.ToolTip="Measure in centimeters instead of inches"
-                                                      Click="MetricRulerCheckBox_Click" />
+                                            <!-- (A button, as it changes the ruler rather than showing something. Only with the ruler shown.) -->
+                                            <ToggleButton x:Name="MetricRulerButton"
+                                                          Grid.Column="1"
+                                                          Grid.Row="2"
+                                                          Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                                          ToolTipService.ToolTip="Measure in centimeters instead of inches"
+                                                          AutomationProperties.Name="Metric ruler"
+                                                          Click="MetricRulerButton_Click">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <FontIcon Glyph="&#xECC6;" FontSize="16" />
+                                                    <TextBlock Text="Metric ruler" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </ToggleButton>
                                         </Grid>
                                         <TextBlock Grid.Row="1" Text="Show" Style="{StaticResource RibbonGroupLabelStyle}" />
                                     </Grid>

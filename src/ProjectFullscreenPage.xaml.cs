@@ -1127,8 +1127,9 @@ namespace Sheet_Music_App
         {
             if (index < 0 || index >= _documentPages.Count || _annotations == null) return null;
             var page = _documentPages[index];
-            var ink = _annotations.FindInk(page.PdfId, (int)page.PageIndex);
-            var texts = _annotations.FindText(page.PdfId, (int)page.PageIndex);
+            // (What's hidden while editing is hidden here too: View > Show.)
+            var ink = _ink?.ShowInk == false ? null : _annotations.FindInk(page.PdfId, (int)page.PageIndex);
+            var texts = _ink?.ShowText == false ? null : _annotations.FindText(page.PdfId, (int)page.PageIndex);
             return ink is not { IsEmpty: false } && texts is not { Boxes.Count: > 0 } ? null : Ink.InkRendering.ReadOnlyVisual(ink, texts, page.Size);
         }
 
