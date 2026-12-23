@@ -1862,13 +1862,14 @@
                                             <RowDefinition Height="*" />
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
-                                        <Grid RowSpacing="1" ColumnSpacing="8" Margin="{StaticResource RibbonStackMargin}">
+                                        <Grid RowSpacing="1" Margin="{StaticResource RibbonStackMargin}">
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="*" />
                                                 <RowDefinition Height="*" />
                                                 <RowDefinition Height="*" />
                                             </Grid.RowDefinitions>
                                             <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
@@ -1897,16 +1898,18 @@
                                                       AutomationProperties.Name="Show symbols"
                                                       IsChecked="True" />
 
+                                            <Rectangle Grid.Column="1" Grid.RowSpan="3" Width="1" Margin="8,4" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
                                             <!-- What's around them -->
                                             <CheckBox x:Name="StatusBarCheckBox"
-                                                      Grid.Column="1"
+                                                      Grid.Column="2"
                                                       Grid.Row="0"
                                                       Style="{StaticResource RibbonCheckBoxStyle}"
                                                       Content="Status bar"
                                                       ToolTipService.ToolTip="Show the tool, the pointer's place, the page and the zoom along the bottom"
                                                       Click="StatusBarCheckBox_Click" />
                                             <CheckBox x:Name="RulerCheckBox"
-                                                      Grid.Column="1"
+                                                      Grid.Column="2"
                                                       Grid.Row="1"
                                                       Style="{StaticResource RibbonCheckBoxStyle}"
                                                       Content="Ruler"
@@ -1914,14 +1917,16 @@
                                                       Click="RulerCheckBox_Click" />
                                             <!-- (A button, as it changes the ruler rather than showing something. Only with the ruler shown.) -->
                                             <ToggleButton x:Name="MetricRulerButton"
-                                                          Grid.Column="1"
+                                                          Grid.Column="2"
                                                           Grid.Row="2"
                                                           Style="{StaticResource RibbonSmallToggleButtonStyle}"
                                                           ToolTipService.ToolTip="Measure in centimeters instead of inches"
                                                           AutomationProperties.Name="Metric ruler"
                                                           Click="MetricRulerButton_Click">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <FontIcon Glyph="&#xECC6;" FontSize="16" />
+                                                    <!-- "SI", for metric units: drawn with lines as thick as the other icons' -->
+                                                    <PathIcon VerticalAlignment="Center"
+                                                              Data="M9.25,3.69 A3.75,3.375 0 1 0 6,8.75 A2.25,1.875 0 1 1 4.05,11.56 L2.75,12.31 A3.75,3.375 0 1 0 6,7.25 A2.25,1.875 0 1 1 7.95,4.44 Z M12.25,2 H13.75 V14 H12.25 Z" />
                                                     <TextBlock Text="Metric ruler" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </ToggleButton>
