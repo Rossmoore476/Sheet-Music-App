@@ -732,7 +732,7 @@ namespace Sheet_Music_App
                 }
             }
             var question = annotated
-                ? "Are you sure you want to delete the piece '" + card.DisplayTitle + "' and everything drawn on it? This cannot be undone."
+                ? "Are you sure you want to delete the piece '" + card.DisplayTitle + "' and everything drawn or typed on it? This cannot be undone."
                 : "Are you sure you want to delete the piece '" + card.DisplayTitle + "'? This cannot be undone.";
             var dialog = CreateDialog("Delete piece?", Dialogs.Text(question), "Delete", "Cancel", ContentDialogButton.Close,
                 destructiveButton: ContentDialogButton.Primary);

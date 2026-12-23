@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.RegularExpressions;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
@@ -21,8 +22,9 @@ namespace Sheet_Music_App.Storage
     ///   &lt;pdf id&gt;/
     ///     ink/
     ///       page-0.isf     the ink on the PDF's first page, in Windows' Ink Serialized Format
+    ///     annotations.json the text boxes on all the PDF's pages (AnnotationFile)
     /// </code>
-    /// A page with no ink has no file. Pages are counted from the start of the whole PDF, never from the start of the
+    /// A page with no ink has no file, nor has a PDF with no text boxes. Pages are counted from the start of the whole PDF, never from the start of the
     /// range shown, so hiding a piece or trimming its pages hides its annotations without losing them.
     /// </summary>
     /// <remarks>
@@ -45,6 +47,12 @@ namespace Sheet_Music_App.Storage
         private readonly string _projectFolder;
         private readonly Dictionary<(Guid PdfId, int Page), PageInk> _pages = new();
         private readonly HashSet<PageInk> _unsaved = new();
+        // The text boxes, by page; each PDF's file as it was read (for what's in it that this version doesn't know); the
+        // PDFs whose text isn't saved yet; and those whose file couldn't be read, which is set aside, not saved over.
+        private readonly Dictionary<(Guid PdfId, int Page), PageText> _texts = new();
+        private readonly Dictionary<Guid, AnnotationFile> _files = new();
+        private readonly HashSet<Guid> _unsavedTexts = new();
+        private readonly HashSet<Guid> _unreadable = new();
         private readonly SemaphoreSlim _saving = new(1, 1);
         private readonly DispatcherQueueTimer? _timer;
 
@@ -73,7 +81,7 @@ namespace Sheet_Music_App.Storage
         private bool _writing;
 
         /// <summary>Whether there are changes not saved yet (or still being written).</summary>
-        public bool HasUnsavedChanges => _unsaved.Count > 0 || _writing;
+        public bool HasUnsavedChanges => _unsaved.Count > 0 || _unsavedTexts.Count > 0 || _writing;
 
         /// <summary>
         /// <see cref="HasUnsavedChanges"/> may have changed: a change is waiting to be saved, or a save has finished (or
@@ -88,6 +96,10 @@ namespace Sheet_Music_App.Storage
 
         public static string InkFolder(string projectFolder, Guid pdfId) =>
             Path.Combine(PdfFolder(projectFolder, pdfId), InkFolderName);
+
+        /// <summary>The file with the text boxes of all a PDF's pages.</summary>
+        public static string TextFilePath(string projectFolder, Guid pdfId) =>
+            Path.Combine(PdfFolder(projectFolder, pdfId), AnnotationFile.FileName);
 
         public static string InkFilePath(string projectFolder, Guid pdfId, int pageIndex) =>
             Path.Combine(InkFolder(projectFolder, pdfId), InkFileName(pageIndex));
@@ -105,11 +117,15 @@ namespace Sheet_Music_App.Storage
 
         #region Loading
 
-        /// <summary>Reads the ink for every page of these PDFs that has any. (Ink is small: a whole project's loads at once.)</summary>
+        /// <summary>
+        /// Reads the ink and text boxes for every page of these PDFs that has any. (They're small: a whole project's load at
+        /// once.)
+        /// </summary>
         public async Task LoadAsync(IEnumerable<Guid> pdfIds)
         {
             foreach (var pdfId in pdfIds.Distinct())
             {
+                LoadText(pdfId);
                 var folder = InkFolder(_projectFolder, pdfId);
                 if (!Directory.Exists(folder)) continue;
                 foreach (var file in Directory.GetFiles(folder, "*" + InkFileExtension))
@@ -121,6 +137,39 @@ namespace Sheet_Music_App.Storage
                 }
             }
         }
+
+        private void LoadText(Guid pdfId)
+        {
+            // (Read once: after that, what's open is ahead of what's on disk.)
+            if (_files.ContainsKey(pdfId)) return;
+            var path = TextFilePath(_projectFolder, pdfId);
+            var file = AnnotationFile.TryRead(path);
+            if (file == null && File.Exists(path)) _unreadable.Add(pdfId);
+            _files[pdfId] = file ?? new AnnotationFile();
+            foreach (var page in _files[pdfId].Pages)
+            {
+                if (!_texts.ContainsKey((pdfId, page.Page))) Track(new PageText(pdfId, page.Page, page.TextBoxes));
+            }
+        }
+
+        private PageText Track(PageText text)
+        {
+            _texts[(text.PdfId, text.PageIndex)] = text;
+            text.Changed += (_, _) =>
+            {
+                var first = !HasUnsavedChanges;
+                _unsavedTexts.Add(text.PdfId);
+                AfterChange(first);
+            };
+            return text;
+        }
+
+        /// <summary>The text boxes on a page (none yet if it has none).</summary>
+        public PageText GetText(Guid pdfId, int pageIndex) =>
+            FindText(pdfId, pageIndex) ?? Track(new PageText(pdfId, pageIndex));
+
+        /// <summary>The text boxes on a page, or null if there have never been any.</summary>
+        public PageText? FindText(Guid pdfId, int pageIndex) => _texts.TryGetValue((pdfId, pageIndex), out var text) ? text : null;
 
         /// <summary>The ink on a page (none yet if it has none: drawing on it adds some).</summary>
         public PageInk GetInk(Guid pdfId, int pageIndex)
@@ -180,7 +229,14 @@ namespace Sheet_Music_App.Storage
 
         private void MarkUnsaved(PageInk ink)
         {
-            if (_unsaved.Add(ink) && _unsaved.Count == 1) UnsavedChanged?.Invoke(this, EventArgs.Empty);
+            var first = !HasUnsavedChanges;
+            _unsaved.Add(ink);
+            AfterChange(first);
+        }
+
+        private void AfterChange(bool first)
+        {
+            if (first) UnsavedChanged?.Invoke(this, EventArgs.Empty);
             if (_timer != null && AppSettings.Current.AutoSave)
             {
                 // Restarted by each change: saved once the drawing pauses.
@@ -189,14 +245,14 @@ namespace Sheet_Music_App.Storage
             }
         }
 
-        /// <summary>Saves every page changed since the last save, now. False if any couldn't be (<see cref="SaveError"/> says why).</summary>
+        /// <summary>Saves everything changed since the last save, now. False if any couldn't be (<see cref="SaveError"/> says why).</summary>
         public async Task<bool> FlushAsync()
         {
             _timer?.Stop();
             await _saving.WaitAsync();
             var savedAny = false;
             string? error = null;
-            _writing = _unsaved.Count > 0;
+            _writing = _unsaved.Count > 0 || _unsavedTexts.Count > 0;
             try
             {
                 foreach (var ink in _unsaved.ToList())
@@ -212,6 +268,21 @@ namespace Sheet_Music_App.Storage
                         System.Diagnostics.Debug.WriteLine($"Couldn't save the ink on page {ink.PageIndex} of {ink.PdfId}: {ex}");
                         // Tried again with the next change, or the next flush.
                         _unsaved.Add(ink);
+                        error = ex.Message;
+                    }
+                }
+                foreach (var pdfId in _unsavedTexts.ToList())
+                {
+                    _unsavedTexts.Remove(pdfId);
+                    try
+                    {
+                        await SaveTextAsync(pdfId);
+                        savedAny = true;
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Couldn't save the text boxes of {pdfId}: {ex}");
+                        _unsavedTexts.Add(pdfId);
                         error = ex.Message;
                     }
                 }
@@ -246,6 +317,33 @@ namespace Sheet_Music_App.Storage
                 reader.ReadBytes(bytes);
             }
 
+            await WriteAsync(path, bytes);
+        }
+
+        private async Task SaveTextAsync(Guid pdfId)
+        {
+            var path = TextFilePath(_projectFolder, pdfId);
+            if (!_files.TryGetValue(pdfId, out var file)) _files[pdfId] = file = new AnnotationFile();
+            foreach (var text in _texts.Values.Where(t => t.PdfId == pdfId))
+            {
+                var page = file.Pages.FirstOrDefault(p => p.Page == text.PageIndex);
+                if (page == null) file.Pages.Add(page = new AnnotationFilePage { Page = text.PageIndex });
+                page.TextBoxes = text.Boxes.ToList();
+            }
+            file.Pages = file.Pages.Where(p => !p.IsEmpty).OrderBy(p => p.Page).ToList();
+
+            // One that couldn't be read is kept, under another name.
+            if (_unreadable.Remove(pdfId) && File.Exists(path)) File.Move(path, path + ".unreadable", overwrite: true);
+            if (file.IsEmpty)
+            {
+                if (File.Exists(path)) File.Delete(path);
+                return;
+            }
+            await WriteAsync(path, JsonSerializer.SerializeToUtf8Bytes(file, AnnotationJsonContext.Default.AnnotationFile));
+        }
+
+        private static async Task WriteAsync(string path, byte[] bytes)
+        {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + ".tmp";
             await File.WriteAllBytesAsync(temp, bytes);
@@ -256,8 +354,17 @@ namespace Sheet_Music_App.Storage
 
         #region Housekeeping
 
-        /// <summary>The pages of a PDF with annotations saved (counted from 0 in the whole PDF).</summary>
-        public static IReadOnlyList<int> AnnotatedPages(string projectFolder, Guid pdfId)
+        /// <summary>The pages of a PDF with annotations saved, ink or text boxes (counted from 0 in the whole PDF).</summary>
+        public static IReadOnlyList<int> AnnotatedPages(string projectFolder, Guid pdfId) =>
+            InkPages(projectFolder, pdfId)
+                .Concat(AnnotationFile.TryRead(TextFilePath(projectFolder, pdfId))?.Pages.Where(p => p.TextBoxes.Count > 0).Select(p => p.Page)
+                    ?? Enumerable.Empty<int>())
+                .Distinct()
+                .OrderBy(p => p)
+                .ToList();
+
+        /// <summary>The pages of a PDF with ink saved.</summary>
+        public static IReadOnlyList<int> InkPages(string projectFolder, Guid pdfId)
         {
             var folder = InkFolder(projectFolder, pdfId);
             if (!Directory.Exists(folder)) return Array.Empty<int>();

@@ -72,6 +72,7 @@ namespace Sheet_Music_App
             this.InitializeComponent();
             AddControlKeyAccelerators();
             InitializeInk();
+            InitializeText();
 
             // Ctrl+F1 toggles the ribbon display mode, as in Word.
             AddAccelerator(VirtualKey.F1, ToggleRibbonDisplayMode);
@@ -125,12 +126,13 @@ namespace Sheet_Music_App
             if (shownPanel != null && panel != null && shownPanel != panel) SlideInTabContent(panel);
         }
 
-        private IEnumerable<FrameworkElement> RibbonPanels => new FrameworkElement[] { HomeRibbon, DrawRibbon, ViewRibbon };
+        private IEnumerable<FrameworkElement> RibbonPanels => new FrameworkElement[] { HomeRibbon, DrawRibbon, ViewRibbon, TextRibbon };
 
         private FrameworkElement? RibbonPanelFor(Microsoft.UI.Xaml.Controls.SelectorBarItem? tab) =>
             ReferenceEquals(tab, HomeItem) ? HomeRibbon :
             ReferenceEquals(tab, DrawItem) ? DrawRibbon :
-            ReferenceEquals(tab, ViewItem) ? ViewRibbon : null;
+            ReferenceEquals(tab, ViewItem) ? ViewRibbon :
+            ReferenceEquals(tab, TextItem) ? TextRibbon : null;
 
         // The tab whose ribbon was open when a click on the tabs began (see RibbonSelectorBar_PointerPressed).
         private Microsoft.UI.Xaml.Controls.SelectorBarItem? _openTabAtPress;
@@ -589,6 +591,8 @@ namespace Sheet_Music_App
 
         private void Page_PointerPressed(object sender, PointerRoutedEventArgs e)
         {
+            FinishTypingOnClickOff(e.OriginalSource as DependencyObject);
+
             // Clicking anywhere other than the ribbon or its tabs closes the floating ribbon.
             // (The display options menu is a popup outside this tree, so it doesn't count as clicking off.)
             if (!IsRibbonOverlayOpen) return;
@@ -1113,13 +1117,14 @@ namespace Sheet_Music_App
             _renderer?.Focus(page, page + 1);
         }
 
-        /// <summary>A page's ink for the present view (over its picture), or null if it has none.</summary>
+        /// <summary>A page's ink and text boxes for the present view (over its picture), or null if it has none.</summary>
         private FrameworkElement? PresentedInk(int index)
         {
             if (index < 0 || index >= _documentPages.Count || _annotations == null) return null;
             var page = _documentPages[index];
             var ink = _annotations.FindInk(page.PdfId, (int)page.PageIndex);
-            return ink == null || ink.IsEmpty ? null : Ink.InkRendering.ReadOnlyVisual(ink, page.Size);
+            var texts = _annotations.FindText(page.PdfId, (int)page.PageIndex);
+            return ink is not { IsEmpty: false } && texts is not { Boxes.Count: > 0 } ? null : Ink.InkRendering.ReadOnlyVisual(ink, texts, page.Size);
         }
 
         private void Renderer_PageShown(int index)

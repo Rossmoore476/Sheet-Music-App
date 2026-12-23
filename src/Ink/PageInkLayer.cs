@@ -15,8 +15,9 @@ using PointerDeviceType = Microsoft.UI.Input.PointerDeviceType;
 namespace Sheet_Music_App.Ink
 {
     /// <summary>
-    /// A page's ink, over the picture of the page in the document: drawn there, and drawn on, erased, lassoed and moved
-    /// there with the Draw tab's tools. It's the page's size in page DIPs, so the document's zoom scales it with the page.
+    /// A page's ink and text boxes, over the picture of the page in the document: drawn there, and drawn on, erased,
+    /// lassoed and moved there with the Draw tab's tools (and, for text boxes, PageInkLayer.Text.cs). It's the page's size
+    /// in page DIPs, so the document's zoom scales it with the page.
     /// </summary>
     /// <remarks>
     /// Pen and mouse draw with the tool chosen. A finger scrolls and zooms the document as usual, unless Draw with touch
@@ -30,7 +31,7 @@ namespace Sheet_Music_App.Ink
         // (Erasing whole strokes; erasing with a brush, it's the size chosen: InkEditor.BrushSize.)
         private const double EraserRadius = 7;
 
-        private enum Gesture { None, Drawing, Erasing, Lassoing, Moving }
+        private enum Gesture { None, Drawing, Erasing, Lassoing, Moving, Placing, Resizing }
 
         private readonly InkEditor _editor;
         private readonly Canvas _highlights = new() { IsHitTestVisible = false };
@@ -66,10 +67,11 @@ namespace Sheet_Music_App.Ink
         // A soft shadow under the selected strokes, so they're seen to be lifted off the page.
         private Canvas? _selectionShadow;
 
-        public PageInkLayer(InkEditor editor, PageInk ink, Size pageSize)
+        public PageInkLayer(InkEditor editor, PageInk ink, PageText texts, Size pageSize)
         {
             _editor = editor;
             Ink = ink;
+            Texts = texts;
             PageSize = pageSize;
             Width = pageSize.Width;
             Height = pageSize.Height;
@@ -78,9 +80,12 @@ namespace Sheet_Music_App.Ink
             Clip = new RectangleGeometry { Rect = new Rect(0, 0, pageSize.Width, pageSize.Height) };
             Children.Add(_highlights);
             Children.Add(_strokes);
+            Children.Add(_texts);
             Children.Add(_overlay);
+            Children.Add(_typing);
 
             Ink.Changed += Ink_Changed;
+            InitializeText();
             _editor.ToolChanged += (_, _) =>
             {
                 UpdateCursor(null);
@@ -118,6 +123,7 @@ namespace Sheet_Music_App.Ink
             if (_rendered) return;
             _rendered = true;
             RenderAll();
+            RenderTexts();
         }
 
         private void RenderAll(ICollection<InkStroke>? leaveOut = null)
@@ -143,7 +149,7 @@ namespace Sheet_Music_App.Ink
 
         private void Ink_Changed(object? sender, PageInkChangedEventArgs e)
         {
-            // Strokes selected here that have gone (undone, or erased) aren't selected any more.
+            // Strokes selected here that have gone (undone, or erased) aren't selected any more, nor is what was with them.
             if (_selection.Count > 0 && e.Removed.Any(_selection.Contains))
             {
                 SetSelection(Array.Empty<InkStroke>());
@@ -199,14 +205,22 @@ namespace Sheet_Music_App.Ink
             : properties.IsBarrelButtonPressed ? InkTool.Lasso
             : null;
 
-        /// <summary>Adds the stroke under a point to the selection, or takes it out if it's in it (Ctrl+click).</summary>
+        /// <summary>Adds the text box or stroke under a point to the selection, or takes it out if it's in it (Ctrl+click).</summary>
         private void ToggleSelected(Point position)
         {
+            _editor.FinishTyping();
+            if (BoxAt(position) is { } box)
+            {
+                var boxes = _selectedBoxes.ToList();
+                if (!boxes.Remove(box.Id)) boxes.Add(box.Id);
+                _editor.Select(this, _selection.ToList(), boxes);
+                return;
+            }
             var hit = Ink.HitPoint(position, SelectRadius / _editor.Zoom).LastOrDefault();
             if (hit == null) return;
             var strokes = _selection.ToList();
             if (!strokes.Remove(hit)) strokes.Add(hit);
-            _editor.Select(this, strokes);
+            _editor.Select(this, strokes, _selectedBoxes.ToList());
         }
 
         private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
@@ -235,7 +249,28 @@ namespace Sheet_Music_App.Ink
                 e.Handled = true;
                 return;
             }
-            if (penOverride == null && tool is InkTool.Select or InkTool.Lasso && _selection.Count > 0 && SelectionBounds().Contains(position))
+            var selecting = penOverride == null && tool is InkTool.Select or InkTool.Lasso;
+            var box = selecting ? BoxAt(position) : null;
+            if (box != null && _typingId == box.Id)
+            {
+                // The edge of the text box being typed in: it stays that.
+                FocusTyping();
+                e.Handled = true;
+                return;
+            }
+            if (selecting && HandleAt(position) is int handle)
+            {
+                gesture = Gesture.Resizing;
+                _moveStart = position;
+                StartResize(HandledBox()!, left: handle == 0);
+            }
+            else if (box != null && tool == InkTool.Select && IsSecondClick(box, point.Timestamp))
+            {
+                StartTyping(box);
+                e.Handled = true;
+                return;
+            }
+            else if (selecting && IsOnSelection(position) && (box == null || _selectedBoxes.Contains(box.Id)))
             {
                 gesture = Gesture.Moving;
             }
@@ -256,6 +291,14 @@ namespace Sheet_Music_App.Ink
                         if (!barrel) _editor.ClearSelection();
                         gesture = Gesture.Lassoing;
                         break;
+                    case InkTool.TextBox:
+                        gesture = Gesture.Placing;
+                        break;
+                    case InkTool.Select when box != null:
+                        // A text box, which is over any ink there.
+                        _editor.Select(this, Array.Empty<InkStroke>(), new[] { box.Id });
+                        gesture = Gesture.Moving;
+                        break;
                     case InkTool.Select:
                         // The topmost stroke under the click, selected and ready to drag.
                         var hit = Ink.HitPoint(position, SelectRadius / zoom).LastOrDefault();
@@ -272,8 +315,13 @@ namespace Sheet_Music_App.Ink
                 }
             }
 
-            if (!CapturePointer(e.Pointer)) return;
+            if (!CapturePointer(e.Pointer))
+            {
+                FinishResize(commit: false);
+                return;
+            }
             e.Handled = true;
+            if (selecting) _editor.FocusDocument();
             _gesture = gesture;
             _pointerId = e.Pointer.PointerId;
             _last = position;
@@ -295,6 +343,9 @@ namespace Sheet_Music_App.Ink
                     break;
                 case Gesture.Moving:
                     StartMove(position);
+                    break;
+                case Gesture.Placing:
+                    StartPlacing(position);
                     break;
             }
         }
@@ -347,9 +398,14 @@ namespace Sheet_Music_App.Ink
                             _movePreview.RenderTransform = new TranslateTransform { X = position.X - _moveStart.X, Y = position.Y - _moveStart.Y };
                         }
                         break;
+                    case Gesture.Placing:
+                        UpdatePlacing(position);
+                        break;
                 }
                 _last = position;
             }
+            // (Once for all of them: it lays the text out again.)
+            if (_gesture == Gesture.Resizing) Resize(_last.X - _moveStart.X);
         }
 
         private void EndGesture(PointerRoutedEventArgs e, bool commit)
@@ -377,6 +433,12 @@ namespace Sheet_Music_App.Ink
                     break;
                 case Gesture.Moving:
                     FinishMove(commit ? _last : _moveStart);
+                    break;
+                case Gesture.Placing:
+                    FinishPlacing(_last, commit);
+                    break;
+                case Gesture.Resizing:
+                    FinishResize(commit);
                     break;
             }
             UpdateCursor(_last);
@@ -676,13 +738,15 @@ namespace Sheet_Music_App.Ink
             }
             if (_lassoByBarrel) _editor.ClearSelection();
             var hits = Ink.HitLoop(loop, crossing);
-            if (hits.Count > 0) _editor.Select(this, hits);
+            var boxes = BoxesInLoop(loop, crossing);
+            if (hits.Count > 0 || boxes.Count > 0) _editor.Select(this, hits, boxes);
         }
 
-        /// <summary>Shows these strokes selected (the editor keeps the selection to one page at a time).</summary>
-        internal void SetSelection(IReadOnlyList<InkStroke> strokes)
+        /// <summary>Shows these strokes and text boxes selected (the editor keeps the selection to one page at a time).</summary>
+        internal void SetSelection(IReadOnlyList<InkStroke> strokes, IReadOnlyList<Guid>? boxes = null)
         {
             _selection = strokes.ToList();
+            _selectedBoxes = boxes?.ToList() ?? new List<Guid>();
             UpdateSelectionBox();
             UpdateCursor(null);
         }
@@ -705,6 +769,7 @@ namespace Sheet_Music_App.Ink
         private void UpdateSelectionBox()
         {
             UpdateSelectionShadow();
+            UpdateBoxMarks();
             if (_selection.Count == 0)
             {
                 if (_selectionBox != null) _overlay.Children.Remove(_selectionBox);
@@ -789,6 +854,20 @@ namespace Sheet_Music_App.Ink
                 _overlay.Children.Remove(_selectionBox);
                 _movePreview.Children.Add(_selectionBox);
             }
+            foreach (var box in SelectedBoxes)
+            {
+                var visual = TextBoxLayout.Of(box).CreateVisual();
+                Canvas.SetLeft(visual, box.X);
+                Canvas.SetTop(visual, box.Y);
+                _movePreview.Children.Add(visual);
+                if (_views.TryGetValue(box.Id, out var view)) view.Opacity = 0;
+            }
+            UpdateBoxMarks();
+            foreach (var mark in _boxMarks)
+            {
+                _overlay.Children.Remove(mark);
+                _movePreview.Children.Add(mark);
+            }
             _overlay.Children.Add(_movePreview);
             Lift(true);
             EnsureRendered();
@@ -831,6 +910,9 @@ namespace Sheet_Music_App.Ink
             if (_selectionBox != null && _selectionBox.Parent == null) _overlay.Children.Add(_selectionBox);
             if (_selectionShadow != null && _selectionShadow.Parent == null) Children.Insert(0, _selectionShadow);
 
+            _boxMarks.Clear();
+            foreach (var view in _views.Values) view.Opacity = 1;
+
             double dx = end.X - _moveStart.X, dy = end.Y - _moveStart.Y;
             RenderAll();
             // (Less than a hair's breadth on screen: a click, not a move.)
@@ -840,6 +922,7 @@ namespace Sheet_Music_App.Ink
                 return;
             }
             var old = _selection.ToList();
+            var oldBoxes = SelectedBoxes.ToList();
             // Cut up by page: what's over each page goes to that page, and what's over none (past the edges, or between two
             // pages) is cropped off.
             var moved = PageInk.Moved(old, dx, dy);
@@ -849,7 +932,7 @@ namespace Sheet_Music_App.Ink
                 var there = moved.SelectMany(s => PiecesOn(s, offset, page.PageSize)).ToList();
                 if (there.Count > 0) pieces.Add((page, there));
             }
-            if (pieces.Count == 0)
+            if (pieces.Count == 0 && old.Count > 0)
             {
                 // Dropped off every page: cropping would leave nothing, so it goes back where it was.
                 UpdateSelectionBox();
@@ -857,10 +940,10 @@ namespace Sheet_Music_App.Ink
             }
 
             // Off this page, and each piece onto its page, as one change. (Taking the old strokes off drops the selection.)
-            Ink.Remove(old);
+            if (old.Count > 0) Ink.Remove(old);
             var changes = new List<IUndoableChange>();
             var addedTo = new List<(PageInkLayer Page, IReadOnlyList<InkStroke> Strokes)>();
-            if (!pieces.Any(p => ReferenceEquals(p.Page, this))) changes.Add(new InkChange("move ink", Ink, Array.Empty<InkStroke>(), old));
+            if (old.Count > 0 && !pieces.Any(p => ReferenceEquals(p.Page, this))) changes.Add(new InkChange("move ink", Ink, Array.Empty<InkStroke>(), old));
             foreach (var (page, strokes) in pieces)
             {
                 page.EnsureRendered();
@@ -868,15 +951,51 @@ namespace Sheet_Music_App.Ink
                 addedTo.Add((page, added));
                 changes.Add(new InkChange("move ink", page.Ink, added, ReferenceEquals(page, this) ? old : Array.Empty<InkStroke>()));
             }
-            _editor.History.Record(changes.Count == 1 ? changes[0] : new CombinedChange("move ink", changes.ToArray()));
+            var boxesTo = MoveBoxes(oldBoxes, dx, dy, changes);
+            _editor.Record(changes, oldBoxes.Count == 0 ? "move ink" : old.Count == 0 ? "move text boxes" : "move selection");
 
-            // Selected again: the pieces on the page its middle is over (only one page has a selection), or else on the
-            // page with the most.
-            var bounds = BoundsOf(moved);
+            // Selected again: what's on the page its middle is over (only one page has a selection), or else on the page
+            // with the most.
+            var bounds = old.Count > 0 ? BoundsOf(moved) : TextBoxLayout.BoundsOf(oldBoxes[0] with { X = oldBoxes[0].X + dx, Y = oldBoxes[0].Y + dy });
             var middlePage = _editor.PageAt(this, new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), out _);
-            var select = addedTo.FirstOrDefault(p => ReferenceEquals(p.Page, middlePage));
-            if (select.Page == null) select = addedTo.MaxBy(p => p.Strokes.Count);
-            _editor.Select(select.Page, select.Strokes);
+            IReadOnlyList<InkStroke> StrokesTo(PageInkLayer page) => addedTo.FirstOrDefault(p => ReferenceEquals(p.Page, page)).Strokes ?? Array.Empty<InkStroke>();
+            IReadOnlyList<Guid> BoxesTo(PageInkLayer page) => boxesTo.Where(b => ReferenceEquals(b.Page, page)).Select(b => b.Id).ToList();
+            if (StrokesTo(middlePage).Count + BoxesTo(middlePage).Count == 0)
+            {
+                middlePage = addedTo.Select(p => p.Page).Concat(boxesTo.Select(b => b.Page)).MaxBy(p => StrokesTo(p).Count + BoxesTo(p).Count)!;
+            }
+            _editor.Select(middlePage, StrokesTo(middlePage), BoxesTo(middlePage));
+        }
+
+        /// <summary>
+        /// Moves text boxes, each to the page its middle is over, or nearest: a box is always whole, on one page. What was
+        /// done is added to <paramref name="changes"/>.
+        /// </summary>
+        /// <returns>The page each is on now.</returns>
+        private List<(PageInkLayer Page, Guid Id)> MoveBoxes(IReadOnlyList<TextBoxItem> boxes, double dx, double dy, List<IUndoableChange> changes)
+        {
+            var moved = new List<(PageInkLayer Page, TextBoxItem Box)>();
+            foreach (var box in boxes)
+            {
+                var size = TextBoxLayout.Of(box).Size;
+                var page = _editor.PageAt(this, new Point(box.X + dx + size.Width / 2, box.Y + dy + size.Height / 2), out var middle);
+                moved.Add((page, page.Fit(box with { X = middle.X - size.Width / 2, Y = middle.Y - size.Height / 2 }, null)));
+            }
+            var name = boxes.Count == 1 ? "move text box" : "move text boxes";
+            // (Off this page before onto another, so a box is never on two.)
+            foreach (var page in moved.Select(m => m.Page).Prepend(this).Distinct().ToList())
+            {
+                if (boxes.Count == 0) break;
+                page.EnsureRendered();
+                var here = moved.Where(m => ReferenceEquals(m.Page, page)).ToDictionary(m => m.Box.Id, m => m.Box);
+                var gone = ReferenceEquals(page, this) ? boxes.Select(b => b.Id).Where(id => !here.ContainsKey(id)).ToHashSet() : new HashSet<Guid>();
+                var before = page.Texts.Boxes;
+                var after = before.Where(b => !gone.Contains(b.Id)).Select(b => here.TryGetValue(b.Id, out var now) ? now : b).ToList();
+                after.AddRange(here.Values.Where(b => !before.Any(o => o.Id == b.Id)));
+                page.Texts.Set(after);
+                changes.Add(new TextChange(name, page.Texts, before, after));
+            }
+            return moved.Select(m => (m.Page, m.Box.Id)).ToList();
         }
 
         /// <summary>
@@ -927,7 +1046,11 @@ namespace Sheet_Music_App.Ink
         private void UpdateCursor(Point? position)
         {
             InputSystemCursorShape shape;
-            if (position is Point p && _editor.Tool is InkTool.Select or InkTool.Lasso && _selection.Count > 0 && SelectionBounds().Contains(p))
+            if (position is Point at && _editor.Tool is InkTool.Select or InkTool.Lasso && HandleAt(at) != null)
+            {
+                shape = InputSystemCursorShape.SizeWestEast;
+            }
+            else if (position is Point p && _editor.Tool is InkTool.Select or InkTool.Lasso && IsOnSelection(p) && _typingId == null)
             {
                 shape = InputSystemCursorShape.SizeAll;
             }

@@ -18,13 +18,15 @@ namespace Sheet_Music_App.Ink
         Eraser,
         /// <summary>Draws with the chosen pen (<see cref="InkEditor.ActivePen"/>).</summary>
         Pen,
+        /// <summary>A click or drag adds a text box, and then it's Select again.</summary>
+        TextBox,
     }
 
     /// <summary>
     /// The open project's drawing state, shared by every page's <see cref="PageInkLayer"/>: the tool and pen chosen, the
     /// strokes selected (on one page at a time), and the undo history.
     /// </summary>
-    internal sealed class InkEditor
+    internal sealed partial class InkEditor
     {
         private InkTool _tool = InkTool.Select;
         private PenPreset? _activePen;
@@ -46,9 +48,10 @@ namespace Sheet_Music_App.Ink
             set
             {
                 if (value == _tool) return;
+                FinishTyping();
                 _tool = value;
                 // A selection only means something to the tools that move it.
-                if (value is InkTool.Pen or InkTool.Eraser) ClearSelection();
+                if (value is InkTool.Pen or InkTool.Eraser or InkTool.TextBox) ClearSelection();
                 ToolChanged?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -122,10 +125,10 @@ namespace Sheet_Music_App.Ink
         /// <summary>The tool, the pen or Draw with touch changed.</summary>
         public event EventHandler? ToolChanged;
         public event EventHandler? ZoomChanged;
-        /// <summary>Strokes were selected, or the selection was cleared.</summary>
+        /// <summary>Strokes or text boxes were selected, or the selection was cleared.</summary>
         public event EventHandler? SelectionChanged;
 
-        public bool HasSelection => _selectionLayer?.Selection.Count > 0;
+        public bool HasSelection => _selectionLayer is { } layer && (layer.Selection.Count > 0 || layer.SelectedBoxes.Count > 0);
 
         // The pages' ink layers on screen: where ink dragged off its page can go.
         private readonly List<PageInkLayer> _layers = new();
@@ -192,17 +195,20 @@ namespace Sheet_Music_App.Ink
             return Math.Sqrt(dx * dx + dy * dy);
         }
 
-        /// <summary>Selects strokes on a page (clearing any selection on another page).</summary>
-        public void Select(PageInkLayer layer, IReadOnlyList<InkStroke> strokes)
+        /// <summary>Selects strokes and text boxes (by id) on a page (clearing any selection on another page).</summary>
+        public void Select(PageInkLayer layer, IReadOnlyList<InkStroke> strokes, IReadOnlyList<Guid>? boxes = null)
         {
+            // (Selecting anything but the text box being typed in ends the typing.)
+            if (IsTyping && !(strokes.Count == 0 && boxes?.Count == 1 && layer.IsTypingIn(boxes[0]))) FinishTyping();
             if (_selectionLayer != null && !ReferenceEquals(_selectionLayer, layer)) _selectionLayer.SetSelection(Array.Empty<InkStroke>());
-            _selectionLayer = strokes.Count > 0 ? layer : null;
-            layer.SetSelection(strokes);
+            _selectionLayer = strokes.Count > 0 || boxes?.Count > 0 ? layer : null;
+            layer.SetSelection(strokes, boxes);
             SelectionChanged?.Invoke(this, EventArgs.Empty);
         }
 
         public void ClearSelection()
         {
+            FinishTyping();
             if (_selectionLayer == null) return;
             var layer = _selectionLayer;
             _selectionLayer = null;
@@ -218,14 +224,12 @@ namespace Sheet_Music_App.Ink
             SelectionChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        /// <summary>Deletes the selected strokes (Delete key). False if nothing was selected.</summary>
+        /// <summary>Deletes the selected strokes and text boxes (Delete key). False if nothing was selected.</summary>
         public bool DeleteSelection()
         {
-            if (_selectionLayer is not { } layer || layer.Selection.Count == 0) return false;
-            var strokes = layer.Selection.ToList();
-            ClearSelection();
-            layer.Ink.Remove(strokes);
-            History.Record(new InkChange("delete ink", layer.Ink, Array.Empty<InkStroke>(), strokes));
+            FinishTyping();
+            if (SelectionLayer is not { } layer) return false;
+            RemoveSelection(layer, "delete");
             return true;
         }
 
@@ -249,9 +253,13 @@ namespace Sheet_Music_App.Ink
         /// <summary>The page with the selection, if any.</summary>
         public PageInkLayer? SelectionLayer => HasSelection ? _selectionLayer : null;
 
-        /// <summary>Whether the clipboard has ink to paste (from this app, or another that copies ink, such as OneNote).</summary>
+        /// <summary>
+        /// Whether the clipboard has text boxes copied here, or ink (from this app, or another that copies ink, such as
+        /// OneNote), to paste.
+        /// </summary>
         public static bool CanPaste()
         {
+            if (HasCopiedItems()) return true;
             try
             {
                 return new InkStrokeContainer().CanPasteFromClipboard();
@@ -263,10 +271,15 @@ namespace Sheet_Music_App.Ink
             }
         }
 
-        /// <summary>Copies the selected strokes to the clipboard, as ink (ISF). False if nothing was selected.</summary>
+        /// <summary>
+        /// Copies what's selected to the clipboard: strokes as ink (ISF), or text boxes, with any strokes selected with them.
+        /// False if nothing was selected.
+        /// </summary>
         public bool CopySelection()
         {
+            FinishTyping();
             if (SelectionLayer is not { } layer) return false;
+            if (layer.SelectedBoxes.Count > 0) return CopyItems(layer);
             var container = new InkStrokeContainer();
             foreach (var stroke in layer.Selection)
             {
@@ -290,26 +303,29 @@ namespace Sheet_Music_App.Ink
             return true;
         }
 
-        /// <summary>Cuts the selected strokes: copies them, then deletes them (undone as one).</summary>
+        /// <summary>Cuts what's selected: copies it, then deletes it (undone as one).</summary>
         public bool CutSelection()
         {
-            if (SelectionLayer is not { } layer || !CopySelection()) return false;
-            var strokes = layer.Selection.ToList();
-            ClearSelection();
-            layer.Ink.Remove(strokes);
-            History.Record(new InkChange("cut ink", layer.Ink, Array.Empty<InkStroke>(), strokes));
+            if (!CopySelection() || SelectionLayer is not { } layer) return false;
             // Pasted back on the same page, it goes where it was cut from.
-            _pastes = -1;
+            if (layer.SelectedBoxes.Count > 0) s_copied!.Pastes = -1;
+            else _pastes = -1;
+            RemoveSelection(layer, "cut");
             return true;
         }
 
         /// <summary>
-        /// Pastes ink from the clipboard onto a page, and selects it. Ink copied here goes back where it was (a step on
+        /// Pastes ink or text boxes from the clipboard onto a page, and selects them. What was copied here goes back where it was (a step on
         /// from there, on the page it came from); ink from elsewhere goes in the middle of <paramref name="visible"/>, the
-        /// part of the page in view. False if there was no ink to paste.
+        /// part of the page in view. False if there was nothing to paste.
         /// </summary>
         public bool Paste(PageInkLayer layer, Rect visible)
         {
+            if (HasCopiedItems())
+            {
+                PasteItems(layer);
+                return true;
+            }
             var container = new InkStrokeContainer();
             try
             {
@@ -341,30 +357,21 @@ namespace Sheet_Music_App.Ink
                 Math.Max(0, Math.Min(at.Y, layer.Height - bounds.Height)));
 
             var placed = PageInk.Moved(strokes, at.X - bounds.X, at.Y - bounds.Y);
-            Place(layer, placed, "paste ink");
+            Place(layer, placed, Array.Empty<TextBoxItem>(), 0, 0, "paste");
             return true;
         }
 
-        /// <summary>Copies the selected strokes on their page, a step down and right, and selects the copies.</summary>
+        /// <summary>Copies what's selected on its page, a step down and right, and selects the copies.</summary>
         public bool DuplicateSelection()
         {
+            FinishTyping();
             if (SelectionLayer is not { } layer) return false;
             // (Back the other way by the page's right or bottom edge, so the copy isn't put off the page.)
-            var bounds = PageInkLayer.BoundsOf(layer.Selection);
+            var bounds = layer.SelectedArea();
             var dx = bounds.Right + CopyOffset > layer.PageSize.Width && bounds.Left >= CopyOffset ? -CopyOffset : CopyOffset;
             var dy = bounds.Bottom + CopyOffset > layer.PageSize.Height && bounds.Top >= CopyOffset ? -CopyOffset : CopyOffset;
-            Place(layer, PageInk.Moved(layer.Selection, dx, dy), "duplicate ink");
+            Place(layer, PageInk.Moved(layer.Selection, dx, dy), layer.SelectedBoxes, dx, dy, "duplicate");
             return true;
-        }
-
-        /// <summary>New strokes onto a page, selected (with the Select tool, to move them on), undone as one.</summary>
-        private void Place(PageInkLayer layer, IReadOnlyList<InkStroke> strokes, string name)
-        {
-            ClearSelection();
-            var added = layer.Ink.Add(strokes);
-            History.Record(new InkChange(name, layer.Ink, added, Array.Empty<InkStroke>()));
-            if (Tool is not (InkTool.Select or InkTool.Lasso)) Tool = InkTool.Select;
-            Select(layer, added);
         }
 
         #endregion

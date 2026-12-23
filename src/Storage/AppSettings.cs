@@ -73,6 +73,12 @@ namespace Sheet_Music_App.Storage
         /// <summary>Colors made with More colors ("#RRGGBB"), newest first: the last row of the Draw tab's Colors.</summary>
         public List<string>? CustomColors { get; set; }
 
+        /// <summary>The text styles the user has added to the Text tab, after the ones everyone has (TextStyle.BuiltIn).</summary>
+        public List<TextStyle>? TextStyles { get; set; }
+
+        /// <summary>How a new text box looks: as the last one was made to look, or null for the usual.</summary>
+        public TextLook? NewTextLook { get; set; }
+
         /// <summary>Whether a finger draws on the music (Draw > Draw with touch) rather than scrolling it.</summary>
         public bool DrawWithTouch { get; set; }
 

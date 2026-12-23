@@ -15,8 +15,8 @@ namespace Sheet_Music_App.Ink
     }
 
     /// <summary>
-    /// What's been done to the open project's annotations, to undo and redo: one history for all of them (ink now; text
-    /// boxes and symbols later), as Word has one for a document. Kept only while the project is open.
+    /// What's been done to the open project's annotations, to undo and redo: one history for all of them (ink and text
+    /// boxes; symbols later), as Word has one for a document. Kept only while the project is open.
     /// </summary>
     public sealed class AnnotationHistory
     {
@@ -38,6 +38,12 @@ namespace Sheet_Music_App.Ink
         /// <summary>Records a change that has just been made (it isn't made again). Anything undone can't be redone after it.</summary>
         public void Record(IUndoableChange change)
         {
+            // (Nudges one after another are one change.)
+            if (change is TextChange next && _undo.Last?.Value is TextChange last && last.MergedWith(next) is { } merged)
+            {
+                _undo.RemoveLast();
+                change = merged;
+            }
             _undo.AddLast(change);
             if (_undo.Count > MaxChanges) _undo.RemoveFirst();
             _redo.Clear();

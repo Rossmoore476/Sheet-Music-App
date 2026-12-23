@@ -75,7 +75,7 @@ namespace Sheet_Music_App
             AddInkAccelerator(VirtualKey.V, VirtualKeyModifiers.Control, PasteInk);
             AddInkAccelerator(VirtualKey.D, VirtualKeyModifiers.Control, DuplicateInk);
 
-            // Paste is only offered while there's ink to paste.
+            // Paste is only offered while there's something to paste.
             Loaded += (_, _) =>
             {
                 Windows.ApplicationModel.DataTransfer.Clipboard.ContentChanged += Clipboard_ContentChanged;
@@ -138,6 +138,7 @@ namespace Sheet_Music_App
                 _ink.SelectionChanged += (_, _) => UpdateCommandButtons();
                 _ink.History.Changed += (_, _) => UpdateCommandButtons();
                 _ink.Zoom = PdfScrollViewer.ZoomFactor;
+                ConnectText(_ink);
                 UpdateToolButtons();
                 MainWindow.Current?.SetUndoTarget(this);
                 UpdateCommandButtons();
@@ -146,11 +147,11 @@ namespace Sheet_Music_App
             await _annotations.LoadAsync(_pieces.SelectMany(p => p.Pdfs).Select(p => p.Id));
         }
 
-        /// <summary>The ink layer over a page: its own size, so the zoom scales it with the page.</summary>
+        /// <summary>The layer over a page with its ink and text boxes: its own size, so the zoom scales it with the page.</summary>
         private PageInkLayer? CreateInkLayer(Guid pdfId, uint pageIndex, Size size)
         {
             if (_ink == null || _annotations == null) return null;
-            return new PageInkLayer(_ink, _annotations.GetInk(pdfId, (int)pageIndex), size);
+            return new PageInkLayer(_ink, _annotations.GetInk(pdfId, (int)pageIndex), _annotations.GetText(pdfId, (int)pageIndex), size);
         }
 
         /// <summary>Draws the ink of the pages in view and those near them.</summary>
@@ -224,6 +225,7 @@ namespace Sheet_Music_App
         internal void UndoAnnotation()
         {
             if (_ink == null || PresentViewControl.Visibility == Visibility.Visible) return;
+            EndColorMenu();
             _ink.ClearSelection();
             _ink.History.Undo();
         }
@@ -231,6 +233,7 @@ namespace Sheet_Music_App
         internal void RedoAnnotation()
         {
             if (_ink == null || PresentViewControl.Visibility == Visibility.Visible) return;
+            EndColorMenu();
             _ink.ClearSelection();
             _ink.History.Redo();
         }
@@ -261,7 +264,7 @@ namespace Sheet_Music_App
         }
 
         /// <summary>
-        /// Pastes ink onto the page with the selection, or else the page being read (under the middle of the view).
+        /// Pastes ink or text boxes onto the page with the selection, or else the page being read (under the middle of the view).
         /// </summary>
         private void PasteInk()
         {
@@ -361,6 +364,7 @@ namespace Sheet_Music_App
             SelectToolButton.IsChecked = HomeSelectToolButton.IsChecked = tool == InkTool.Select;
             LassoToolButton.IsChecked = HomeLassoToolButton.IsChecked = tool == InkTool.Lasso;
             EraserToolButton.IsChecked = HomeEraserToolButton.IsChecked = tool == InkTool.Eraser;
+            TextBoxButton.IsChecked = tool == InkTool.TextBox;
             var pen = tool == InkTool.Pen ? _ink?.ActivePen : null;
             foreach (var button in PensPanel.Children.Concat(HighlightersPanel.Children).Concat(HomePensPanel.Children).OfType<ToggleButton>())
             {
@@ -433,7 +437,7 @@ namespace Sheet_Music_App
             var piece = reading is { } r && _annotations?.InkOn(r.Page.Piece.Pdfs.Select(p => p.Id)).Count > 0;
             // (A hidden piece's ink isn't loaded: its files say whether it has any.)
             var project = _annotations is { } store && (store.InkOn(_allPdfIds).Count > 0
-                || _allPdfIds.Except(_pieces.SelectMany(p => p.Pdfs).Select(p => p.Id)).Any(id => AnnotationStore.AnnotatedPages(store.ProjectFolder, id).Count > 0));
+                || _allPdfIds.Except(_pieces.SelectMany(p => p.Pdfs).Select(p => p.Id)).Any(id => AnnotationStore.InkPages(store.ProjectFolder, id).Count > 0));
             ErasePageMenuItem.IsEnabled = HomeErasePageButton.IsEnabled = page;
             ErasePieceMenuItem.IsEnabled = HomeErasePieceButton.IsEnabled = piece;
             EraseProjectMenuItem.IsEnabled = HomeEraseProjectButton.IsEnabled = project;

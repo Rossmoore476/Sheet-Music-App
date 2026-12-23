@@ -33,7 +33,8 @@ namespace Sheet_Music_App.Storage
     /// <item>project.json: the project, as its folder's project.json has it, less what's only true on the PC it came from;</item>
     /// <item>pdfs/: its pieces' PDFs, named as in project.json;</item>
     /// <item>annotations/: what's drawn on them, as the project's folder has it (<see cref="AnnotationStore"/>): for each
-    /// PDF with any, annotations/&lt;its id&gt;/ink/page-&lt;n&gt;.isf.</item>
+    /// PDF with any, annotations/&lt;its id&gt;/ink/page-&lt;n&gt;.isf, and
+    /// annotations.json (its text boxes).</item>
     /// </list>
     /// Anything else in the zip, and anything in the JSON this version doesn't know, is ignored, so later versions can add
     /// to the layout without older ones refusing their files. A change older versions couldn't read raises FormatVersion.
@@ -115,14 +116,16 @@ namespace Sheet_Music_App.Storage
                 }
             }
 
-            // The annotations of the PDFs going in (the ink of every page with any).
+            // The annotations of the PDFs going in (the ink of every page with any, and the text boxes).
             var annotationFiles = new List<(string EntryName, string SourcePath)>();
             foreach (var pdfId in project.Pieces.SelectMany(p => p.Pdfs).Select(p => p.Id).Distinct())
             {
-                foreach (var page in AnnotationStore.AnnotatedPages(projectFolder, pdfId))
+                foreach (var page in AnnotationStore.InkPages(projectFolder, pdfId))
                 {
                     annotationFiles.Add((InkEntryName(pdfId, page), AnnotationStore.InkFilePath(projectFolder, pdfId, page)));
                 }
+                var textFile = AnnotationStore.TextFilePath(projectFolder, pdfId);
+                if (File.Exists(textFile)) annotationFiles.Add((TextEntryName(pdfId), textFile));
             }
 
             var tempPath = destinationPath + ".tmp";
@@ -231,7 +234,9 @@ namespace Sheet_Music_App.Storage
                 // left out, rather than the whole project.
                 foreach (var (pdfId, page, entry) in annotations)
                 {
-                    var target = AnnotationStore.InkFilePath(folder, pdfId, page);
+                    var target = page is int inkPage
+                        ? AnnotationStore.InkFilePath(folder, pdfId, inkPage)
+                        : AnnotationStore.TextFilePath(folder, pdfId);
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                     try
                     {
@@ -283,19 +288,30 @@ namespace Sheet_Music_App.Storage
         private static string InkEntryName(Guid pdfId, int page) =>
             $"{AnnotationStore.FolderName}/{pdfId:D}/{AnnotationStore.InkFolderName}/{AnnotationStore.InkFileName(page)}";
 
+        private static string TextEntryName(Guid pdfId) => $"{AnnotationStore.FolderName}/{pdfId:D}/{AnnotationFile.FileName}";
+
         /// <summary>
-        /// The ink in the zip for the project's PDFs: only entries named just as the export names them
-        /// (annotations/&lt;id&gt;/ink/page-&lt;n&gt;.isf), for a PDF the project has and a page it could have, and no
-        /// bigger than the app would write. Anything else under annotations/ is ignored.
+        /// The annotations in the zip for the project's PDFs: only entries named just as the export names them
+        /// (annotations/&lt;id&gt;/ink/page-&lt;n&gt;.isf, for ink, and annotations/&lt;id&gt;/annotations.json, for text
+        /// boxes, which has no page), for a PDF the project has and a page it could have, and no bigger than the app would
+        /// write. Anything else under annotations/ is ignored.
         /// </summary>
-        private static List<(Guid PdfId, int Page, ZipArchiveEntry Entry)> AnnotationEntries(Dictionary<string, ZipArchiveEntry> entries, Project project)
+        private static List<(Guid PdfId, int? Page, ZipArchiveEntry Entry)> AnnotationEntries(Dictionary<string, ZipArchiveEntry> entries, Project project)
         {
             var pdfIds = project.Pieces.SelectMany(p => p.Pdfs).Select(p => p.Id).ToHashSet();
-            var found = new List<(Guid, int, ZipArchiveEntry)>();
+            var found = new List<(Guid, int?, ZipArchiveEntry)>();
             var seen = new HashSet<(Guid, int)>();
+            var seenText = new HashSet<Guid>();
             foreach (var (name, entry) in entries)
             {
                 var parts = name.Split('/');
+                if (parts.Length == 3 && string.Equals(parts[0], AnnotationStore.FolderName, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(parts[2], AnnotationFile.FileName, StringComparison.OrdinalIgnoreCase)
+                    && Guid.TryParseExact(parts[1], "D", out var textPdfId) && pdfIds.Contains(textPdfId))
+                {
+                    if (entry.Length > 0 && entry.Length <= AnnotationFile.MaxLength && seenText.Add(textPdfId)) found.Add((textPdfId, null, entry));
+                    continue;
+                }
                 if (parts.Length != 4 || !string.Equals(parts[0], AnnotationStore.FolderName, StringComparison.OrdinalIgnoreCase)
                     || !string.Equals(parts[2], AnnotationStore.InkFolderName, StringComparison.OrdinalIgnoreCase)) continue;
                 if (!Guid.TryParseExact(parts[1], "D", out var pdfId) || !pdfIds.Contains(pdfId)) continue;

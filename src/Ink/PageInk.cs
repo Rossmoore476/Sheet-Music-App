@@ -152,7 +152,7 @@ namespace Sheet_Music_App.Ink
         }
 
         /// <summary>Whether a line through these points crosses the loop's edge (the loop closed back to its start).</summary>
-        private static bool Crosses(IReadOnlyList<Point> line, IReadOnlyList<Point> loop)
+        internal static bool Crosses(IReadOnlyList<Point> line, IReadOnlyList<Point> loop)
         {
             for (int i = 1; i < line.Count; i++)
             {

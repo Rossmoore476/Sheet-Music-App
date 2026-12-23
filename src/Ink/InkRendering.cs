@@ -47,10 +47,10 @@ namespace Sheet_Music_App.Ink
         }
 
         /// <summary>
-        /// A page's ink to show over a picture of the page, at the page's size (page DIPs): the present view puts it in a
+        /// A page's ink and text boxes to show over a picture of the page, at the page's size (page DIPs): the present view puts it in a
         /// Viewbox that scales it with the page. Not editable.
         /// </summary>
-        public static FrameworkElement ReadOnlyVisual(PageInk ink, Size pageSize)
+        public static FrameworkElement ReadOnlyVisual(PageInk? ink, PageText? texts, Size pageSize)
         {
             var root = new Grid
             {
@@ -59,15 +59,25 @@ namespace Sheet_Music_App.Ink
                 IsHitTestVisible = false,
                 Clip = new RectangleGeometry { Rect = new Rect(0, 0, pageSize.Width, pageSize.Height) },
             };
+            var strokes = ink?.Strokes ?? System.Array.Empty<InkStroke>();
             var highlights = new Canvas();
-            foreach (var path in HighlighterPaths(ink.Strokes)) highlights.Children.Add(path);
+            foreach (var path in HighlighterPaths(strokes)) highlights.Children.Add(path);
             var pens = new Canvas();
-            foreach (var stroke in ink.Strokes)
+            foreach (var stroke in strokes)
             {
                 if (!InkGeometry.IsHighlighter(stroke)) pens.Children.Add(StrokePath(stroke));
             }
             root.Children.Add(highlights);
             root.Children.Add(pens);
+            var boxes = new Canvas();
+            foreach (var box in texts?.Boxes ?? System.Array.Empty<TextBoxItem>())
+            {
+                var visual = TextBoxLayout.Of(box).CreateVisual();
+                Canvas.SetLeft(visual, box.X);
+                Canvas.SetTop(visual, box.Y);
+                boxes.Children.Add(visual);
+            }
+            root.Children.Add(boxes);
             return root;
         }
 
