@@ -170,7 +170,7 @@ namespace Sheet_Music_App.Ink
 
         /// <summary>
         /// The box to show, at its size. While it's being typed in, <paramref name="typing"/>, the text itself is left to the
-        /// TextBox over it, but for its underline, which a TextBox can't show.
+        /// TextBox over it, but for its underline and strikethrough, which a TextBox can't show.
         /// </summary>
         public Canvas CreateVisual(bool typing = false)
         {
@@ -185,25 +185,28 @@ namespace Sheet_Music_App.Ink
                 block.Opacity = look.Opacity;
                 block.TextWrapping = _item.Width == null ? TextWrapping.NoWrap : TextWrapping.Wrap;
                 block.Width = TextWidth;
-                if (look.Underline) block.TextDecorations = Windows.UI.Text.TextDecorations.Underline;
+                block.TextDecorations = DecorationsOf(look);
                 Canvas.SetLeft(block, TextLeft);
                 Canvas.SetTop(block, TextTop);
                 root.Children.Add(block);
             }
-            else if (look.Underline)
+            else if (look.Underline || look.Strikethrough)
             {
                 foreach (var line in Lines)
                 {
-                    var underline = new Rectangle
+                    foreach (var (offset, thickness) in TextLines(look))
                     {
-                        Width = line.Width,
-                        Height = UnderlineThickness(look),
-                        Fill = new SolidColorBrush(PenPreset.ParseColor(look.Color)),
-                        Opacity = look.Opacity,
-                    };
-                    Canvas.SetLeft(underline, line.X);
-                    Canvas.SetTop(underline, line.Baseline + UnderlineOffset(look));
-                    root.Children.Add(underline);
+                        var drawn = new Rectangle
+                        {
+                            Width = line.Width,
+                            Height = thickness,
+                            Fill = new SolidColorBrush(PenPreset.ParseColor(look.Color)),
+                            Opacity = look.Opacity,
+                        };
+                        Canvas.SetLeft(drawn, line.X);
+                        Canvas.SetTop(drawn, line.Baseline + offset);
+                        root.Children.Add(drawn);
+                    }
                 }
             }
             return root;
@@ -225,9 +228,31 @@ namespace Sheet_Music_App.Ink
             return shape;
         }
 
-        /// <summary>An underline drawn by itself (while typing, and in a PDF): how far under the baseline, and how thick.</summary>
-        public static double UnderlineOffset(TextLook look) => look.SizeInDips * 0.1;
-        public static double UnderlineThickness(TextLook look) => Math.Max(0.5, look.SizeInDips * 0.06);
+        public static Windows.UI.Text.TextDecorations DecorationsOf(TextLook look) =>
+            (look.Underline ? Windows.UI.Text.TextDecorations.Underline : Windows.UI.Text.TextDecorations.None)
+            | (look.Strikethrough ? Windows.UI.Text.TextDecorations.Strikethrough : Windows.UI.Text.TextDecorations.None);
+
+        /// <summary>
+        /// The underline and strikethrough, drawn by themselves (while typing, and in a PDF): how far under the baseline each
+        /// one's top is, and how thick it is.
+        /// </summary>
+        public static IEnumerable<(double Offset, double Thickness)> TextLines(TextLook look)
+        {
+            var size = look.SizeInDips;
+            if (look.Underline) yield return (size * 0.1, Math.Max(0.5, size * 0.06));
+            if (!look.Strikethrough) yield break;
+            // (Each font has its own place for it, which is where a TextBlock draws it.)
+            var (height, thickness) = look.Font switch
+            {
+                "Calibri" => (0.25, 0.065),
+                "Comic Sans MS" => (0.308, 0.085),
+                "Consolas" => (0.25, 0.05),
+                "Georgia" => (0.29, 0.049),
+                "Verdana" => (0.332, 0.059),
+                _ => (0.259, 0.05),
+            };
+            yield return (-size * height, Math.Max(0.5, size * thickness));
+        }
 
         /// <summary>A dashed border's dashes and the gaps between them, in widths of the line.</summary>
         public const double DashLength = 3;

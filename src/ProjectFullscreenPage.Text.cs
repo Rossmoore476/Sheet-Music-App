@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
 using Sheet_Music_App.Ink;
 using Sheet_Music_App.Storage;
@@ -55,6 +56,7 @@ namespace Sheet_Music_App
             ink.SelectedBoxesChanged += (_, _) => UpdateTextControls();
             ink.DocumentFocusWanted += (_, _) => FocusDocument();
             ink.BoxMenuRequested += ShowBoxMenu;
+            ink.TypingMenuRequested += ShowTypingMenu;
         }
 
         /// <summary>A click in the document, but not on a page: typing in a text box ends, as it does for a click on one.</summary>
@@ -137,12 +139,20 @@ namespace Sheet_Music_App
             BoldButton.IsChecked = All(l => l.Bold);
             ItalicButton.IsChecked = All(l => l.Italic);
             UnderlineButton.IsChecked = All(l => l.Underline);
+            StrikethroughButton.IsChecked = All(l => l.Strikethrough);
             AlignLeftButton.IsChecked = All(l => l.Align == TextBoxAlign.Left);
             AlignCenterButton.IsChecked = All(l => l.Align == TextBoxAlign.Center);
             AlignRightButton.IsChecked = All(l => l.Align == TextBoxAlign.Right);
-            foreach (var button in StylesPanel.Children.OfType<ToggleButton>())
+            bool IsUsed(TextStyle style) => All(l => l with { Extra = null } == style.Look with { Extra = null });
+            // (Used, but not on the ribbon: it takes the last place there.)
+            if (!ShownStyles().Any(IsUsed) && AllStyles.FirstOrDefault(IsUsed) is { } used)
             {
-                button.IsChecked = button.Tag is TextStyle style && All(l => l with { Extra = null } == style.Look with { Extra = null });
+                _lastShownStyle = used;
+                FillStylesPanel();
+            }
+            foreach (var button in StylesPanel.Children.Concat(StylesGrid.Children).OfType<ToggleButton>())
+            {
+                button.IsChecked = button.Tag is TextStyle style && IsUsed(style);
             }
             // The Colors: each one's own, on its button.
             UpdateColorMarks(first);
@@ -159,15 +169,52 @@ namespace Sheet_Music_App
             var bordered = look.Border != TextBoxBorder.None;
             var border = PenPreset.ParseColor(look.BorderColor);
             BorderColorMark.Stroke = bordered ? new SolidColorBrush(border) : null;
-            BorderColorMark.RadiusX = BorderColorMark.RadiusY = look.Border switch { TextBoxBorder.Rounded => 3, TextBoxBorder.Circle => 7, _ => 0 };
+            // (The outline goes just round the line, which is 2 thick.)
+            var radius = look.Border switch { TextBoxBorder.Rounded => 2.5, TextBoxBorder.Circle => 6, _ => 0 };
+            DrawBorderIcon(BorderColorMark, 2, radius, look.BorderDashed);
+            DrawBorderIcon(BorderColorOutline, 0.5, radius == 0 ? 0 : radius + 1.5, look.BorderDashed);
             BorderColorOutline.Stroke = bordered ? OutlineFor(border) : null;
-            BorderColorOutline.RadiusX = BorderColorOutline.RadiusY = look.Border switch { TextBoxBorder.Rounded => 4, TextBoxBorder.Circle => 8, _ => 0 };
             BorderNoneMark.Visibility = bordered ? Visibility.Collapsed : Visibility.Visible;
 
             var background = look.Background is string color ? PenPreset.ParseColor(color) : (Windows.UI.Color?)null;
             BackgroundColorMark.Fill = background is { } fill ? new SolidColorBrush(fill) : null;
-            BackgroundColorMark.Stroke = background is { } edge ? OutlineFor(edge) : null;
+            BackgroundColorMark.Opacity = look.BackgroundOpacity;
+            BackgroundChecks.Visibility = background != null && look.BackgroundOpacity < 1 ? Visibility.Visible : Visibility.Collapsed;
+            BackgroundColorOutline.Stroke = background is { } edge ? OutlineFor(edge) : null;
             BackgroundNoneMark.Visibility = background == null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// The shape of the Border button's icon, in its square of 16: a square with corners as round as <paramref name="radius"/>,
+        /// <paramref name="inset"/> from the edge. Dashed, it's eight dashes: one at the middle of each side, and one at each
+        /// corner. (So it's drawn from the middle of a side, which a Rectangle isn't.)
+        /// </summary>
+        private static void DrawBorderIcon(Microsoft.UI.Xaml.Shapes.Path mark, double inset, double radius, bool dashed)
+        {
+            const double Middle = 8;
+            var far = 16 - inset;
+            var figure = new PathFigure { StartPoint = new Point(Middle, inset), IsClosed = true, IsFilled = false };
+            void Corner(Point from, Point to)
+            {
+                figure.Segments.Add(new LineSegment { Point = from });
+                if (radius > 0) figure.Segments.Add(new ArcSegment { Point = to, Size = new Size(radius, radius), SweepDirection = SweepDirection.Clockwise });
+            }
+            Corner(new Point(far - radius, inset), new Point(far, inset + radius));
+            Corner(new Point(far, far - radius), new Point(far - radius, far));
+            Corner(new Point(inset + radius, far), new Point(inset, far - radius));
+            Corner(new Point(inset, inset + radius), new Point(inset + radius, inset));
+            mark.Data = new PathGeometry { Figures = { figure } };
+
+            if (!dashed)
+            {
+                mark.StrokeDashArray = null;
+                return;
+            }
+            // (In widths of the line.)
+            var step = (4 * (far - inset) - (8 - 2 * Math.PI) * radius) / 8 / mark.StrokeThickness;
+            const double Drawn = 0.58;
+            mark.StrokeDashArray = new DoubleCollection { step * Drawn, step * (1 - Drawn) };
+            mark.StrokeDashOffset = step * Drawn / 2;
         }
 
         /// <summary>
@@ -267,6 +314,8 @@ namespace Sheet_Music_App
 
         private void ToggleUnderline() => Toggle("underline", l => l.Underline, (l, on) => l with { Underline = on });
 
+        private void ToggleStrikethrough() => Toggle("strikethrough", l => l.Strikethrough, (l, on) => l with { Strikethrough = on });
+
         // (On for all of them, unless they all have it.)
         private void Toggle(string name, Func<TextLook, bool> has, Func<TextLook, bool, TextLook> set)
         {
@@ -293,6 +342,12 @@ namespace Sheet_Music_App
             BackToDocument(sender);
         }
 
+        private void StrikethroughButton_Click(object sender, RoutedEventArgs e)
+        {
+            ToggleStrikethrough();
+            BackToDocument(sender);
+        }
+
         private void AlignButton_Click(object sender, RoutedEventArgs e)
         {
             var align = ReferenceEquals(sender, AlignRightButton) ? TextBoxAlign.Right : ReferenceEquals(sender, AlignCenterButton) ? TextBoxAlign.Center : TextBoxAlign.Left;
@@ -306,19 +361,112 @@ namespace Sheet_Music_App
 
         #region Styles
 
-        private const double StyleButtonWidth = 70;
+        private const double StyleButtonWidth = 76;
+        private const int MaxShownStyles = 4;
 
+        // The style in the ribbon's last place, once one that wasn't there has been used (as long as there is one).
+        private TextStyle? _lastShownStyle;
+        // What to do once the grid of styles has closed (instead of going back to the document).
+        private Action? _afterStyles;
+
+        private IReadOnlyList<TextStyle> AllStyles => TextStyle.BuiltIn.Concat(_textStyles).ToList();
+
+        /// <summary>The styles on the ribbon: the first few, the last of them giving way to the last one used that isn't.</summary>
+        private IReadOnlyList<TextStyle> ShownStyles()
+        {
+            var shown = AllStyles.Take(MaxShownStyles).ToList();
+            if (_lastShownStyle != null && !shown.Contains(_lastShownStyle) && AllStyles.Contains(_lastShownStyle)) shown[^1] = _lastShownStyle;
+            return shown;
+        }
+
+        /// <summary>Shows the styles there are, on the ribbon, and in the grid if it's open.</summary>
         private void BuildStyleButtons()
         {
-            StylesPanel.Children.Clear();
-            foreach (var style in TextStyle.BuiltIn) StylesPanel.Children.Add(CreateStyleButton(style, own: false));
-            foreach (var style in _textStyles) StylesPanel.Children.Add(CreateStyleButton(style, own: true));
+            FillStylesPanel();
+            if (StylesFlyout.IsOpen) FillStylesGrid();
             UpdateTextControls();
         }
 
-        /// <summary>A style's button: a sample of it, over its name. The user's own have a menu, on a right-click.</summary>
-        private ToggleButton CreateStyleButton(TextStyle style, bool own)
+        private void FillStylesPanel()
         {
+            StylesPanel.Children.Clear();
+            foreach (var style in ShownStyles()) StylesPanel.Children.Add(CreateStyleButton(style));
+        }
+
+        private void FillStylesGrid()
+        {
+            StylesGrid.Children.Clear();
+            // (Those on the ribbon first, where they are there: the grid opens over them.)
+            var shown = ShownStyles();
+            foreach (var style in shown.Concat(AllStyles.Except(shown))) StylesGrid.Children.Add(CreateStyleButton(style));
+        }
+
+        /// <summary>Opens all the styles over the few on the ribbon, which seem to drop down into them, as Word's do.</summary>
+        private void MoreStylesButton_Click(object sender, RoutedEventArgs e)
+        {
+            StylesGrid.ItemWidth = StyleButtonWidth;
+            StylesGrid.ItemHeight = StylesPanel.ActualHeight;
+            StylesDropDown.Width = StylesGallery.ActualWidth - 2;
+            // (As tall as the ribbon's row at first: StylesFlyout_Opened drops it down from there.)
+            StylesDropDown.Height = UiSettings.AnimationsEnabled ? StylesPanel.ActualHeight : double.NaN;
+            StylesFlyout.ShowAt(StylesGallery, new FlyoutShowOptions { Position = new Point(0, 0), Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft });
+        }
+
+        private void StylesFlyout_Opening(object sender, object e)
+        {
+            FillStylesGrid();
+            UpdateTextControls();
+        }
+
+        private void StylesFlyout_Opened(object sender, object e)
+        {
+            if (double.IsNaN(StylesDropDown.Height)) return;
+            StylesDropDownContent.Measure(new Size(StylesDropDown.Width, double.PositiveInfinity));
+            var drop = new DoubleAnimation
+            {
+                From = StylesDropDown.Height,
+                To = StylesDropDownContent.DesiredSize.Height,
+                Duration = TimeSpan.FromMilliseconds(167),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                EnableDependentAnimation = true,
+            };
+            Storyboard.SetTarget(drop, StylesDropDown);
+            Storyboard.SetTargetProperty(drop, nameof(Height));
+            var storyboard = new Storyboard { Children = { drop } };
+            // (Then as tall as it needs to be: a style can be deleted while it's open.)
+            storyboard.Completed += (_, _) =>
+            {
+                StylesDropDown.Height = double.NaN;
+                storyboard.Stop();
+            };
+            storyboard.Begin();
+        }
+
+        private void StylesFlyout_Closed(object sender, object e)
+        {
+            StylesGrid.Children.Clear();
+            var next = _afterStyles;
+            _afterStyles = null;
+            if (next != null) next();
+            else BackToDocument();
+        }
+
+        /// <summary>Does something that opens a flyout of its own: after closing the grid of styles, if it's open.</summary>
+        private void AfterStyles(Action action)
+        {
+            if (!StylesFlyout.IsOpen)
+            {
+                action();
+                return;
+            }
+            _afterStyles = action;
+            StylesFlyout.Hide();
+        }
+
+        /// <summary>A style's button: a sample of it, over its name. The user's own have a menu, on a right-click.</summary>
+        private ToggleButton CreateStyleButton(TextStyle style)
+        {
+            var own = _textStyles.Contains(style);
             var button = new ToggleButton
             {
                 Style = (Style)Resources["RibbonLargeToggleButtonStyle"],
@@ -339,7 +487,7 @@ namespace Sheet_Music_App
                 FontSize = 17,
                 FontWeight = look.Bold ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
                 FontStyle = look.Italic ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal,
-                TextDecorations = look.Underline ? Windows.UI.Text.TextDecorations.Underline : Windows.UI.Text.TextDecorations.None,
+                TextDecorations = TextBoxLayout.DecorationsOf(look),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -358,7 +506,13 @@ namespace Sheet_Music_App
                 box.CornerRadius = new CornerRadius(look.Border switch { TextBoxBorder.Rounded => 4, TextBoxBorder.Circle => 12, _ => 0 });
                 Color(box, Border.BorderBrushProperty, look.BorderColor);
             }
-            var caption = new TextBlock { Text = style.Name, Style = (Style)Resources["RibbonLargeCaptionStyle"], TextTrimming = TextTrimming.CharacterEllipsis };
+            var caption = new TextBlock
+            {
+                Text = style.Name,
+                Style = (Style)Resources["RibbonLargeCaptionStyle"],
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
             button.Content = new StackPanel { Spacing = 2, Children = { new Grid { Height = 28, Children = { box } }, caption } };
             ToolTipService.SetToolTip(button, own ? $"{style.Name} (right-click to change it)" : style.Name);
             AutomationProperties.SetName(button, $"{style.Name} style");
@@ -366,13 +520,15 @@ namespace Sheet_Music_App
             {
                 ChangeLook("text style", l => style.Look with { Extra = l.Extra });
                 UpdateTextControls();
-                BackToDocument(button);
+                // (Which goes back to the document as it closes.)
+                if (StylesFlyout.IsOpen) StylesFlyout.Hide();
+                else BackToDocument(button);
             };
-            if (own) button.ContextFlyout = CreateStyleMenu(button, style);
+            if (own) button.ContextFlyout = CreateStyleMenu(style);
             return button;
         }
 
-        private MenuFlyout CreateStyleMenu(FrameworkElement button, TextStyle style)
+        private MenuFlyout CreateStyleMenu(TextStyle style)
         {
             var update = MenuItem("Update to match the selection", "\uE72C", () =>
             {
@@ -380,11 +536,11 @@ namespace Sheet_Music_App
                 style.Look = _ink.SelectedBoxes[0].Look with { Extra = null };
                 SaveStyles();
             });
-            var rename = MenuItem("Rename", "\uE8AC", () => ShowNameFlyout(button, null, "Rename style", style.Name, "Rename", name =>
+            var rename = MenuItem("Rename", "\uE8AC", () => AfterStyles(() => ShowNameFlyout(MoreStylesButton, null, "Rename style", style.Name, "Rename", name =>
             {
                 style.Name = name;
                 SaveStyles();
-            }));
+            })));
             var delete = MenuItem("Delete style", "\uE74D", () =>
             {
                 _textStyles.Remove(style);
@@ -401,7 +557,7 @@ namespace Sheet_Music_App
             BuildStyleButtons();
         }
 
-        private void AddStyleButton_Click(object sender, RoutedEventArgs e) => ShowAddStyle(AddStyleButton, null);
+        private void AddStyleButton_Click(object sender, RoutedEventArgs e) => AfterStyles(() => ShowAddStyle(MoreStylesButton, null));
 
         /// <summary>Asks for a name, then keeps how the selected text box looks as a style of the user's own.</summary>
         private void ShowAddStyle(FrameworkElement target, Point? at)
@@ -727,12 +883,6 @@ namespace Sheet_Music_App
             else _ink?.EditSelectedBox();
         }
 
-        private void TextDuplicateButton_Click(object sender, RoutedEventArgs e)
-        {
-            DuplicateInk();
-            BackToDocument(sender);
-        }
-
         private void TextDeleteButton_Click(object sender, RoutedEventArgs e)
         {
             if (CanEditInk) _ink!.DeleteSelection();
@@ -757,7 +907,7 @@ namespace Sheet_Music_App
             edit.IsEnabled = onlyBoxes && ink.SelectedBoxes.Count == 1;
             var paste = MenuItem("Paste", "\uE77F", PasteInk, "Ctrl+V");
             paste.IsEnabled = InkEditor.CanPaste();
-            var save = MenuItem("Save as style", "\uE710", () => ShowAddStyle(layer, at));
+            var save = MenuItem("Save as style", "\uE710", () => ShowAddStyle(PdfScrollViewer, InDocument(layer, at)));
             save.IsEnabled = onlyBoxes;
             var delete = MenuItem("Delete", "\uE74D", () => ink.DeleteSelection(), "Delete");
             delete.Resources.MergedDictionaries.Add(Dialogs.RedHover());
@@ -777,7 +927,29 @@ namespace Sheet_Music_App
                     delete,
                 },
             };
-            menu.ShowAt(layer, at);
+            menu.ShowAt(PdfScrollViewer, InDocument(layer, at));
+        }
+
+        /// <summary>
+        /// A point on a page, in the document's view. Menus are opened there, not on the page itself: a page is always light, and
+        /// a menu takes the theme of what it's opened on.
+        /// </summary>
+        private Point InDocument(PageInkLayer layer, Point at) => layer.TransformToVisual(PdfScrollViewer).TransformPoint(at);
+
+        /// <summary>A right-click on the text being typed: for its words, as the Clipboard's buttons are then.</summary>
+        private void ShowTypingMenu(PageInkLayer layer, Point at)
+        {
+            if (_ink is not { IsTyping: true } ink) return;
+            var cut = MenuItem("Cut", "\uE8C6", ink.CutTypedText, "Ctrl+X");
+            var copy = MenuItem("Copy", "\uE8C8", ink.CopyTypedText, "Ctrl+C");
+            cut.IsEnabled = copy.IsEnabled = ink.HasTypedSelection;
+            var paste = MenuItem("Paste", "\uE77F", ink.PasteTypedText, "Ctrl+V");
+            paste.IsEnabled = InkEditor.CanPasteText();
+            var all = MenuItem("Select all", "\uE8B3", ink.SelectAllTypedText, "Ctrl+A");
+            all.IsEnabled = ink.SelectedBoxes.Any(b => b.Text.Length > 0);
+            var menu = new MenuFlyout { Items = { cut, copy, paste, new MenuFlyoutSeparator(), all } };
+            menu.Closed += (_, _) => ink.ResumeTyping();
+            menu.ShowAt(PdfScrollViewer, InDocument(layer, at));
         }
 
         private static bool IsDown(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);

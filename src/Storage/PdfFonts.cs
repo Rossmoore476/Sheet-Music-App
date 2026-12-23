@@ -24,6 +24,7 @@ namespace Sheet_Music_App.Storage
         {
             ["Arial"] = new[] { "arial", "arialbd", "ariali", "arialbi" },
             ["Calibri"] = new[] { "calibri", "calibrib", "calibrii", "calibriz" },
+            ["Comic Sans MS"] = new[] { "comic", "comicbd", "comici", "comicz" },
             ["Consolas"] = new[] { "consola", "consolab", "consolai", "consolaz" },
             ["Georgia"] = new[] { "georgia", "georgiab", "georgiai", "georgiaz" },
             ["Segoe UI"] = new[] { "segoeui", "segoeuib", "segoeuii", "segoeuiz" },

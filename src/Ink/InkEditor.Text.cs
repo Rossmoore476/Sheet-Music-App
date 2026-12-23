@@ -22,6 +22,11 @@ namespace Sheet_Music_App.Ink
         /// <summary>The right button was clicked on a text box (now selected): its menu goes there.</summary>
         public event Action<PageInkLayer, Point>? BoxMenuRequested;
 
+        /// <summary>The text being typed on a page was right-clicked: its menu is wanted, at a point on the page.</summary>
+        public event Action<PageInkLayer, Point>? TypingMenuRequested;
+
+        internal void RequestTypingMenu(PageInkLayer layer, Point at) => TypingMenuRequested?.Invoke(layer, at);
+
         internal void RequestBoxMenu(PageInkLayer layer, Point at) => BoxMenuRequested?.Invoke(layer, at);
 
         /// <summary>
@@ -51,6 +56,38 @@ namespace Sheet_Music_App.Ink
         internal void TypingEnded(PageInkLayer layer)
         {
             if (ReferenceEquals(_typingLayer, layer)) _typingLayer = null;
+            RaiseTypingSelectionChanged();
+        }
+
+        /// <summary>While typing in a text box: which of its text is selected changed (or typing ended).</summary>
+        public event EventHandler? TypingSelectionChanged;
+
+        internal void RaiseTypingSelectionChanged() => TypingSelectionChanged?.Invoke(this, EventArgs.Empty);
+
+        /// <summary>Whether some of the text being typed is selected, to cut or copy.</summary>
+        public bool HasTypedSelection => _typingLayer?.TypingBox?.SelectionLength > 0;
+
+        public void CutTypedText() => _typingLayer?.TypingBox?.CutSelectionToClipboard();
+
+        public void CopyTypedText() => _typingLayer?.TypingBox?.CopySelectionToClipboard();
+
+        /// <summary>Pastes words from the clipboard into the text being typed.</summary>
+        public void PasteTypedText() => _typingLayer?.TypingBox?.PasteFromClipboard();
+
+        public void SelectAllTypedText() => _typingLayer?.TypingBox?.SelectAll();
+
+        /// <summary>Whether the clipboard has words, to paste into the text being typed.</summary>
+        public static bool CanPasteText()
+        {
+            try
+            {
+                return Clipboard.GetContent().Contains(StandardDataFormats.Text);
+            }
+            catch (Exception)
+            {
+                // (The clipboard can be busy with another app.)
+                return false;
+            }
         }
 
         /// <summary>Ends typing in a text box, keeping what's been typed (as one change to undo).</summary>

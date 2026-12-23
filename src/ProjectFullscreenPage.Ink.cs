@@ -136,6 +136,7 @@ namespace Sheet_Music_App
                 _ink.BrushSize = AppSettings.Current.EraserBrushSize ?? InkEditor.DefaultBrushSize;
                 _ink.ToolChanged += (_, _) => UpdateToolButtons();
                 _ink.SelectionChanged += (_, _) => UpdateCommandButtons();
+                _ink.TypingSelectionChanged += (_, _) => UpdateClipboardButtons(paste: !_ink.IsTyping);
                 _ink.History.Changed += (_, _) => UpdateCommandButtons();
                 _ink.Zoom = PdfScrollViewer.ZoomFactor;
                 ConnectText(_ink);
@@ -255,7 +256,7 @@ namespace Sheet_Music_App
 
         private void CopyInk()
         {
-            if (CanEditInk && _ink!.CopySelection()) UpdateCommandButtons();
+            if (CanEditInk && _ink!.CopySelection()) UpdatePaste();
         }
 
         private void DuplicateInk()
@@ -297,24 +298,80 @@ namespace Sheet_Music_App
             }
         }
 
-        private void CutButton_Click(object sender, RoutedEventArgs e) => CutInk();
+        // The Clipboard's buttons, on the Home and Text tabs. While typing in a text box, Cut, Copy and Paste are for its words, as
+        // their keys are.
+        private void CutButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ink?.IsTyping == true)
+            {
+                _ink.CutTypedText();
+                UpdatePaste();
+            }
+            else CutInk();
+            BackToDocument(sender);
+        }
 
-        private void CopyButton_Click(object sender, RoutedEventArgs e) => CopyInk();
+        private void CopyButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ink?.IsTyping == true)
+            {
+                _ink.CopyTypedText();
+                UpdatePaste();
+            }
+            else CopyInk();
+            BackToDocument(sender);
+        }
 
-        private void PasteButton_Click(object sender, RoutedEventArgs e) => PasteInk();
+        private void PasteButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ink?.IsTyping == true) _ink.PasteTypedText();
+            else PasteInk();
+            BackToDocument(sender);
+        }
 
-        private void DuplicateButton_Click(object sender, RoutedEventArgs e) => DuplicateInk();
+        private void DuplicateButton_Click(object sender, RoutedEventArgs e)
+        {
+            DuplicateInk();
+            BackToDocument(sender);
+        }
 
-        private void Clipboard_ContentChanged(object? sender, object e) => DispatcherQueue.TryEnqueue(UpdateCommandButtons);
+        private void Clipboard_ContentChanged(object? sender, object e) => DispatcherQueue.TryEnqueue(UpdatePaste);
 
-        /// <summary>The Home tab's Clipboard and Actions: offered when they'd do something.</summary>
-        private void UpdateCommandButtons()
+        private int _pasteUpdates;
+
+        /// <summary>
+        /// What's on the clipboard changed. Just after, it can be busy, and seem to have nothing to paste: then it's asked again
+        /// a few times, or Paste would stay off until the next change.
+        /// </summary>
+        private async void UpdatePaste()
+        {
+            var update = ++_pasteUpdates;
+            UpdateClipboardButtons();
+            foreach (var wait in new[] { 100, 300, 800 })
+            {
+                if (PasteButton.IsEnabled) return;
+                await Task.Delay(wait);
+                // (Changed again since, or the project's been closed.)
+                if (update != _pasteUpdates || !IsLoaded) return;
+                UpdateClipboardButtons();
+            }
+        }
+
+        /// <summary>The Clipboard, on the Home and Text tabs: each button offered when it'd do something.</summary>
+        /// <param name="paste">Paste too, which asks the clipboard what it has: not for each move of the caret.</param>
+        private void UpdateClipboardButtons(bool paste = true)
         {
             var selection = _ink?.HasSelection == true;
-            CutButton.IsEnabled = selection;
-            CopyButton.IsEnabled = selection;
-            DuplicateButton.IsEnabled = selection;
-            PasteButton.IsEnabled = _ink != null && InkEditor.CanPaste();
+            var typing = _ink?.IsTyping == true;
+            CutButton.IsEnabled = CopyButton.IsEnabled = TextCutButton.IsEnabled = TextCopyButton.IsEnabled = typing ? _ink!.HasTypedSelection : selection;
+            DuplicateButton.IsEnabled = TextDuplicateButton.IsEnabled = selection;
+            if (paste) PasteButton.IsEnabled = TextPasteButton.IsEnabled = _ink != null && (typing ? InkEditor.CanPasteText() : InkEditor.CanPaste());
+        }
+
+        /// <summary>The Clipboard, and the Home tab's Actions: offered when they'd do something.</summary>
+        private void UpdateCommandButtons()
+        {
+            UpdateClipboardButtons();
             var history = _ink?.History;
             HomeUndoButton.IsEnabled = history?.CanUndo == true;
             HomeRedoButton.IsEnabled = history?.CanRedo == true;

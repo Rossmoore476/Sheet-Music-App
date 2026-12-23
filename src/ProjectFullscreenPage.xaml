@@ -1398,6 +1398,67 @@
                                         <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
                                         <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
                                     </StackPanel.Resources>
+                                    <!-- The clipboard: the Home tab's group, here too. -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
+                                            <Button x:Name="TextPasteButton"
+                                                    Style="{StaticResource RibbonLargeButtonStyle}"
+                                                    ToolTipService.ToolTip="Paste (Ctrl+V)"
+                                                    AutomationProperties.Name="Paste"
+                                                    Click="PasteButton_Click">
+                                                <StackPanel Spacing="2">
+                                                    <FontIcon Glyph="&#xE77F;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
+                                                    <TextBlock Text="Paste" Style="{StaticResource RibbonLargeCaptionStyle}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Grid RowSpacing="1" Margin="{StaticResource RibbonStackMargin}">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="*" />
+                                                </Grid.RowDefinitions>
+                                                <Button x:Name="TextCutButton"
+                                                        Style="{StaticResource RibbonSmallButtonStyle}"
+                                                        ToolTipService.ToolTip="Cut what's selected (Ctrl+X)"
+                                                        AutomationProperties.Name="Cut"
+                                                        Click="CutButton_Click">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="&#xE8C6;" FontSize="16" />
+                                                        <TextBlock Text="Cut" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="TextCopyButton"
+                                                        Grid.Row="1"
+                                                        Style="{StaticResource RibbonSmallButtonStyle}"
+                                                        ToolTipService.ToolTip="Copy what's selected (Ctrl+C)"
+                                                        AutomationProperties.Name="Copy"
+                                                        Click="CopyButton_Click">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="&#xE8C8;" FontSize="16" />
+                                                        <TextBlock Text="Copy" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="TextDuplicateButton"
+                                                        Grid.Row="2"
+                                                        Style="{StaticResource RibbonSmallButtonStyle}"
+                                                        ToolTipService.ToolTip="Duplicate what's selected (Ctrl+D)"
+                                                        AutomationProperties.Name="Duplicate"
+                                                        Click="DuplicateButton_Click">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="&#xF5ED;" FontSize="16" />
+                                                        <TextBlock Text="Duplicate" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="1" Text="Clipboard" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
                                     <!-- The font, its size, and how the text is set in its box. -->
                                     <Grid Style="{StaticResource RibbonGroupStyle}">
                                         <Grid.RowDefinitions>
@@ -1405,41 +1466,29 @@
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
                                         <StackPanel Spacing="4" VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <Grid ColumnSpacing="4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
                                                 <ComboBox x:Name="FontBox"
-                                                          Width="152" Height="30" MinHeight="30" Padding="10,2,0,3" FontSize="13"
+                                                          HorizontalAlignment="Stretch"
+                                                          Height="30" MinHeight="30" Padding="10,2,0,3" FontSize="13"
                                                           ToolTipService.ToolTip="Font"
                                                           AutomationProperties.Name="Font"
                                                           SelectionChanged="FontBox_SelectionChanged"
                                                           DropDownClosed="TextComboBox_DropDownClosed" />
                                                 <!-- (In points. One that isn't in the list can be typed.) -->
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Button x:Name="SmallerTextButton"
-                                                            Style="{StaticResource RibbonIconButtonStyle}"
-                                                            Width="30" Height="30"
-                                                            ToolTipService.ToolTip="Smaller text (Ctrl+Shift+&lt;)"
-                                                            AutomationProperties.Name="Smaller text"
-                                                            Click="SmallerTextButton_Click">
-                                                        <FontIcon Glyph="&#xE738;" FontSize="14" />
-                                                    </Button>
-                                                    <ComboBox x:Name="FontSizeBox"
-                                                              Width="72" Height="30" MinHeight="30" FontSize="13"
-                                                              IsEditable="True"
-                                                              ToolTipService.ToolTip="Text size"
-                                                              AutomationProperties.Name="Text size"
-                                                              SelectionChanged="FontSizeBox_SelectionChanged"
-                                                              TextSubmitted="FontSizeBox_TextSubmitted"
-                                                              DropDownClosed="TextComboBox_DropDownClosed" />
-                                                    <Button x:Name="LargerTextButton"
-                                                            Style="{StaticResource RibbonIconButtonStyle}"
-                                                            Width="30" Height="30"
-                                                            ToolTipService.ToolTip="Larger text (Ctrl+Shift+&gt;)"
-                                                            AutomationProperties.Name="Larger text"
-                                                            Click="LargerTextButton_Click">
-                                                        <FontIcon Glyph="&#xE710;" FontSize="14" />
-                                                    </Button>
-                                                </StackPanel>
-                                            </StackPanel>
+                                                <ComboBox x:Name="FontSizeBox"
+                                                          Grid.Column="1"
+                                                          Width="72" Height="30" MinHeight="30" FontSize="13"
+                                                          IsEditable="True"
+                                                          ToolTipService.ToolTip="Text size"
+                                                          AutomationProperties.Name="Text size"
+                                                          SelectionChanged="FontSizeBox_SelectionChanged"
+                                                          TextSubmitted="FontSizeBox_TextSubmitted"
+                                                          DropDownClosed="TextComboBox_DropDownClosed" />
+                                            </Grid>
                                             <StackPanel Orientation="Horizontal" Spacing="2">
                                                 <ToggleButton x:Name="BoldButton"
                                                               Style="{StaticResource RibbonSmallToggleButtonStyle}"
@@ -1464,6 +1513,14 @@
                                                               AutomationProperties.Name="Underline"
                                                               Click="UnderlineButton_Click">
                                                     <FontIcon Glyph="&#xE8DC;" FontSize="16" />
+                                                </ToggleButton>
+                                                <ToggleButton x:Name="StrikethroughButton"
+                                                              Style="{StaticResource RibbonSmallToggleButtonStyle}"
+                                                              Width="32" Height="30" Padding="0" HorizontalContentAlignment="Center"
+                                                              ToolTipService.ToolTip="Strikethrough"
+                                                              AutomationProperties.Name="Strikethrough"
+                                                              Click="StrikethroughButton_Click">
+                                                    <FontIcon Glyph="&#xEDE0;" FontSize="16" />
                                                 </ToggleButton>
                                                 <Rectangle Width="1" Margin="5,4" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
                                                 <ToggleButton x:Name="AlignLeftButton"
@@ -1490,31 +1547,97 @@
                                                               Click="AlignButton_Click">
                                                     <FontIcon Glyph="&#xE8E2;" FontSize="16" />
                                                 </ToggleButton>
+                                                <Rectangle Width="1" Margin="5,4" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                                <Button x:Name="LargerTextButton"
+                                                        Style="{StaticResource RibbonIconButtonStyle}"
+                                                        Height="30"
+                                                        ToolTipService.ToolTip="Larger text (Ctrl+Shift+&gt;)"
+                                                        AutomationProperties.Name="Larger text"
+                                                        Click="LargerTextButton_Click">
+                                                    <FontIcon Glyph="&#xE8E8;" FontSize="16" />
+                                                </Button>
+                                                <Button x:Name="SmallerTextButton"
+                                                        Style="{StaticResource RibbonIconButtonStyle}"
+                                                        Height="30"
+                                                        ToolTipService.ToolTip="Smaller text (Ctrl+Shift+&lt;)"
+                                                        AutomationProperties.Name="Smaller text"
+                                                        Click="SmallerTextButton_Click">
+                                                    <FontIcon Glyph="&#xE8E7;" FontSize="16" />
+                                                </Button>
                                             </StackPanel>
                                         </StackPanel>
                                         <TextBlock Grid.Row="1" Text="Font" Style="{StaticResource RibbonGroupLabelStyle}" />
                                     </Grid>
                                     <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
 
-                                    <!-- Looks to give a text box with one click: the ones everyone has, then the user's own. Filled in by code (BuildStyleButtons). -->
+                                    <!-- Looks to give a text box with one click: a few of them, as Word's gallery, with the rest (the ones everyone has,
+                                         then the user's own) in a grid under it. Filled in by code (BuildStyleButtons, BuildStyleGrid). -->
                                     <Grid Style="{StaticResource RibbonGroupStyle}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="*" />
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
-                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
-                                            <StackPanel x:Name="StylesPanel" Orientation="Horizontal" Spacing="2" />
-                                            <Button x:Name="AddStyleButton"
-                                                    Style="{StaticResource RibbonLargeButtonStyle}"
-                                                    ToolTipService.ToolTip="Keep how this text box looks as a style of your own"
-                                                    AutomationProperties.Name="Add style"
-                                                    Click="AddStyleButton_Click">
-                                                <StackPanel Spacing="2">
-                                                    <FontIcon Glyph="&#xE710;" FontSize="{StaticResource RibbonLargeIconSize}" HorizontalAlignment="Center" />
-                                                    <TextBlock Text="Add style" Style="{StaticResource RibbonLargeCaptionStyle}" />
-                                                </StackPanel>
-                                            </Button>
-                                        </StackPanel>
+                                        <Border x:Name="StylesGallery"
+                                                Margin="{StaticResource RibbonStackMargin}"
+                                                HorizontalAlignment="Center"
+                                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="{ThemeResource ControlCornerRadius}">
+                                            <FlyoutBase.AttachedFlyout>
+                                                <!-- All of them, opened just over these (MoreStylesButton_Click), whose size and corners it has. -->
+                                                <Flyout x:Name="StylesFlyout" AreOpenCloseAnimationsEnabled="False"
+                                                        Opening="StylesFlyout_Opening" Opened="StylesFlyout_Opened" Closed="StylesFlyout_Closed">
+                                                    <Flyout.FlyoutPresenterStyle>
+                                                        <!-- The styles scroll, over Add style (which doesn't). -->
+                                                        <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+                                                            <Setter Property="Padding" Value="0" />
+                                                            <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                                                            <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+                                                            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+                                                            <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+                                                            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+                                                        </Style>
+                                                    </Flyout.FlyoutPresenterStyle>
+                                                    <Grid x:Name="StylesDropDown">
+                                                        <StackPanel x:Name="StylesDropDownContent" VerticalAlignment="Top" XYFocusKeyboardNavigation="Enabled">
+                                                            <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
+                                                                <VariableSizedWrapGrid x:Name="StylesGrid" HorizontalAlignment="Left" Orientation="Horizontal" MaximumRowsOrColumns="4" />
+                                                            </ScrollViewer>
+                                                            <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                                            <Button x:Name="AddStyleButton"
+                                                                    Style="{StaticResource EraseAllButtonStyle}"
+                                                                    Margin="4"
+                                                                    ToolTipService.ToolTip="Keep how this text box looks as a style of your own"
+                                                                    AutomationProperties.Name="Add style"
+                                                                    Click="AddStyleButton_Click">
+                                                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                                                    <FontIcon Glyph="&#xE710;" FontSize="16" />
+                                                                    <TextBlock Text="Add style" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Flyout>
+                                            </FlyoutBase.AttachedFlyout>
+                                            <StackPanel Orientation="Horizontal">
+                                                <StackPanel x:Name="StylesPanel" Orientation="Horizontal" />
+                                                <Rectangle Width="1" Fill="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                                                <Button x:Name="MoreStylesButton"
+                                                        Style="{StaticResource RibbonIconButtonStyle}"
+                                                        Width="24"
+                                                        VerticalAlignment="Stretch"
+                                                        CornerRadius="0,3,3,0"
+                                                        ToolTipService.ToolTip="All styles"
+                                                        AutomationProperties.Name="All styles"
+                                                        Click="MoreStylesButton_Click">
+                                                    <!-- (A line over an arrow: there's more, as in Word.) -->
+                                                    <StackPanel Spacing="3">
+                                                        <Rectangle Width="9" Height="1" Fill="{Binding Foreground, ElementName=MoreStylesButton}" />
+                                                        <FontIcon Glyph="&#xE70D;" FontSize="9" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </StackPanel>
+                                        </Border>
                                         <TextBlock Grid.Row="1" Text="Styles" Style="{StaticResource RibbonGroupLabelStyle}" />
                                     </Grid>
                                     <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
@@ -1559,8 +1682,8 @@
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <!-- The border's own shape and color. The outline is only for a color that wouldn't show on the ribbon. -->
                                                     <Grid Width="16" Height="16" VerticalAlignment="Center">
-                                                        <Rectangle x:Name="BorderColorOutline" StrokeThickness="1" />
-                                                        <Rectangle x:Name="BorderColorMark" Margin="1" StrokeThickness="2" />
+                                                        <Path x:Name="BorderColorOutline" StrokeThickness="1" />
+                                                        <Path x:Name="BorderColorMark" StrokeThickness="2" />
                                                         <Grid x:Name="BorderNoneMark">
                                                             <Rectangle Margin="1" RadiusX="1" RadiusY="1" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="1" />
                                                             <Line X1="3" Y1="13" X2="13" Y2="3" StrokeThickness="1.5" Stroke="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -1579,7 +1702,13 @@
                                                 </DropDownButton.Flyout>
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <Grid Width="16" Height="16" VerticalAlignment="Center">
-                                                        <Rectangle x:Name="BackgroundColorMark" Margin="1" RadiusX="1" RadiusY="1" StrokeThickness="1" />
+                                                        <!-- (The checks behind it show through as much as the music does.) -->
+                                                        <Grid x:Name="BackgroundChecks">
+                                                            <Rectangle Fill="White" />
+                                                            <Path Fill="#B8B8B8" Data="M8,0h8v8h-8z M0,8h8v8h-8z" />
+                                                        </Grid>
+                                                        <Rectangle x:Name="BackgroundColorMark" />
+                                                        <Rectangle x:Name="BackgroundColorOutline" StrokeThickness="1" />
                                                         <Grid x:Name="BackgroundNoneMark">
                                                             <Rectangle Margin="1" RadiusX="1" RadiusY="1" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="1" />
                                                             <Line X1="3" Y1="13" X2="13" Y2="3" StrokeThickness="1.5" Stroke="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -1606,7 +1735,6 @@
                                                 <RowDefinition Height="*" />
                                             </Grid.RowDefinitions>
                                             <Button x:Name="EditTextButton"
-                                                    Grid.Row="0"
                                                     Style="{StaticResource RibbonSmallButtonStyle}"
                                                     ToolTipService.ToolTip="Type in the text box (Enter, or double-click it)"
                                                     AutomationProperties.Name="Edit text"
@@ -1616,19 +1744,8 @@
                                                     <TextBlock Text="Edit text" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button x:Name="TextDuplicateButton"
-                                                    Grid.Row="1"
-                                                    Style="{StaticResource RibbonSmallButtonStyle}"
-                                                    ToolTipService.ToolTip="Duplicate (Ctrl+D)"
-                                                    AutomationProperties.Name="Duplicate"
-                                                    Click="TextDuplicateButton_Click">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <FontIcon Glyph="&#xF5ED;" FontSize="16" />
-                                                    <TextBlock Text="Duplicate" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
                                             <Button x:Name="TextDeleteButton"
-                                                    Grid.Row="2"
+                                                    Grid.Row="1"
                                                     Style="{StaticResource RibbonSmallButtonStyle}"
                                                     ToolTipService.ToolTip="Delete (Delete)"
                                                     AutomationProperties.Name="Delete"

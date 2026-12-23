@@ -160,9 +160,9 @@ namespace Sheet_Music_App.Storage
                     graphics.DrawString(run.Text, font, brush, new XPoint(x, box.Y + line.Baseline), XStringFormats.BaseLineLeft);
                     x += graphics.MeasureString(run.Text, font).Width;
                 }
-                if (look.Underline)
+                foreach (var (offset, thickness) in TextBoxLayout.TextLines(look))
                 {
-                    graphics.DrawRectangle(brush, box.X + line.X, box.Y + line.Baseline + TextBoxLayout.UnderlineOffset(look), line.Width, TextBoxLayout.UnderlineThickness(look));
+                    graphics.DrawRectangle(brush, box.X + line.X, box.Y + line.Baseline + offset, line.Width, thickness);
                 }
             }
         }

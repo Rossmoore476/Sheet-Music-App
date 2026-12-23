@@ -421,9 +421,16 @@ namespace Sheet_Music_App.Ink
                 UseLayoutRounding = false,
                 RenderTransform = new ScaleTransform { ScaleX = 1 / TypingScale, ScaleY = 1 / TypingScale },
                 Text = box.Text.Replace('\n', '\r'),
+                // (Its own menus take the page's light colors, half of them, in the dark theme: the app shows one instead.)
+                ContextFlyout = null,
+                SelectionFlyout = null,
             };
+            // (What's selected still shows while its menu, or the ribbon, has focus.)
+            _typingBox.SelectionHighlightColorWhenNotFocused = _typingBox.SelectionHighlightColor;
+            _typingBox.ContextRequested += TypingBox_ContextRequested;
             AutomationProperties.SetName(_typingBox, "Text box");
             _typingBox.TextChanged += TypingBox_TextChanged;
+            _typingBox.SelectionChanged += (_, _) => _editor.RaiseTypingSelectionChanged();
             _typingBox.PreviewKeyDown += TypingBox_PreviewKeyDown;
             _typingBox.KeyDown += TypingBox_KeyDown;
             // (The document stays where it is as it takes focus.)
@@ -437,6 +444,9 @@ namespace Sheet_Music_App.Ink
 
         private static ResourceDictionary? s_editorResources;
         private static ResourceDictionary EditorResources => s_editorResources ??= new() { Source = new Uri("ms-appx:///TextEditorResources.xaml") };
+
+        /// <summary>The TextBox being typed in, if one is.</summary>
+        internal TextBox? TypingBox => _typingBox;
 
         internal bool IsTypingIn(Guid id) => _typingId == id;
 
@@ -470,6 +480,18 @@ namespace Sheet_Music_App.Ink
             Canvas.SetLeft(editor, box.X + layout.TextLeft - room * share);
             Canvas.SetTop(editor, box.Y + layout.TextTop);
             _placingTypingBox = false;
+        }
+
+        private void TypingBox_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+        {
+            e.Handled = true;
+            // (From the keyboard, it's under the text box.)
+            if (!e.TryGetPosition(this, out var at) && _typingId is Guid id && Texts.Find(id) is { } box)
+            {
+                var bounds = TextBoxLayout.BoundsOf(box);
+                at = new Point(bounds.X, bounds.Bottom);
+            }
+            _editor.RequestTypingMenu(this, at);
         }
 
         private void TypingBox_TextChanged(object sender, TextChangedEventArgs e) => TakeTypedText();

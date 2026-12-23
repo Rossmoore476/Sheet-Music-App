@@ -60,7 +60,7 @@ namespace Sheet_Music_App.Ink
         /// </summary>
         public static IReadOnlyList<string> Fonts { get; } = new[]
         {
-            "Calibri", "Consolas", "Georgia", "Segoe UI", "Times New Roman", "Verdana",
+            "Calibri", "Comic Sans MS", "Consolas", "Georgia", "Segoe UI", "Times New Roman", "Verdana",
         };
 
         /// <summary>The sizes offered, in points; the ribbon's + and - go from one to the next.</summary>
@@ -78,6 +78,7 @@ namespace Sheet_Music_App.Ink
         public bool Bold { get; set; }
         public bool Italic { get; set; }
         public bool Underline { get; set; }
+        public bool Strikethrough { get; set; }
         public TextBoxAlign Align { get; set; }
 
         /// <summary>"#RRGGBB", as the colors below.</summary>
