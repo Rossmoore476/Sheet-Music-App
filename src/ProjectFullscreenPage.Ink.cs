@@ -141,6 +141,7 @@ namespace Sheet_Music_App
                 _ink.Zoom = PdfScrollViewer.ZoomFactor;
                 ConnectText(_ink);
                 ConnectStatusBar(_ink);
+                _ink.SelectionChanged += (_, _) => UpdateRulers();
                 UpdateToolButtons();
                 MainWindow.Current?.SetUndoTarget(this);
                 UpdateCommandButtons();

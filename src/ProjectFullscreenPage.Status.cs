@@ -45,6 +45,12 @@ namespace Sheet_Music_App
             foreach (var box in ZoomBoxes)
             {
                 foreach (var percent in ZoomPercents) box.Items.Add(FormatZoom(percent / 100f));
+                // (First on screen, when its tab is opened, it's empty if the zoom isn't in its list: it's filled in again.)
+                box.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(() =>
+                {
+                    box.Text = string.Empty;
+                    UpdateZoomControls();
+                });
             }
             StatusZoomSlider.ThumbToolTipValueConverter = new ZoomSliderConverter();
 

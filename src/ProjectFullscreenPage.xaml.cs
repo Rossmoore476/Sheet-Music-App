@@ -93,6 +93,7 @@ namespace Sheet_Music_App
             SetRibbonDisplayMode(LoadRibbonDisplayMode(), save: false);
             LoadPageLayout();
             InitializeStatusBar();
+            InitializeRulers();
         }
 
         private void RibbonSelector_SelectionChanged(Microsoft.UI.Xaml.Controls.SelectorBar sender, Microsoft.UI.Xaml.Controls.SelectorBarSelectionChangedEventArgs? args)
@@ -569,15 +570,15 @@ namespace Sheet_Music_App
         {
             if (_ribbonDisplayMode != RibbonDisplayMode.TabsOnly || RibbonHost.Visibility != Visibility.Visible)
             {
-                PdfScrollViewer.Clip = null;
+                DocumentArea.Clip = null;
                 return;
             }
 
             // Both start at the top of row 2, and the clip starts at the ribbon's bottom edge: _documentClipShift
             // moves it down that far. (Taller than the view, so it still reaches the bottom when moved.)
-            _documentClip.Rect = new Windows.Foundation.Rect(0, 0, PdfScrollViewer.ActualWidth, PdfScrollViewer.ActualHeight);
+            _documentClip.Rect = new Windows.Foundation.Rect(0, 0, DocumentArea.ActualWidth, DocumentArea.ActualHeight);
             _documentClip.Transform = _documentClipShift;
-            PdfScrollViewer.Clip = _documentClip;
+            DocumentArea.Clip = _documentClip;
         }
 
         private void RibbonHost_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -925,6 +926,7 @@ namespace Sheet_Music_App
         /// </summary>
         private void UpdatePageNumber()
         {
+            UpdateRulers();
             var index = GetCurrentPageIndex();
             if (index < 0)
             {

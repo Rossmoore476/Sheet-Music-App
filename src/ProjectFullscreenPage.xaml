@@ -39,6 +39,17 @@
                 <Setter Property="Padding" Value="8,6,8,4" />
             </Style>
 
+            <!-- Three of these stack in a group, as its small buttons do. -->
+            <Style x:Key="RibbonCheckBoxStyle" TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Margin" Value="4,0" />
+                <Setter Property="Padding" Value="8,0,0,0" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+
             <Style x:Key="RibbonGroupLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Setter Property="HorizontalAlignment" Value="Center" />
@@ -1851,15 +1862,32 @@
                                             <RowDefinition Height="*" />
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
-                                        <CheckBox x:Name="StatusBarCheckBox"
-                                                  Content="Status bar"
-                                                  FontSize="12"
-                                                  MinWidth="0"
-                                                  Margin="4,0"
-                                                  Padding="8,7,0,0"
-                                                  VerticalAlignment="Top"
-                                                  ToolTipService.ToolTip="Show the tool, the pointer's place, the page and the zoom along the bottom"
-                                                  Click="StatusBarCheckBox_Click" />
+                                        <Grid RowSpacing="1" Margin="{StaticResource RibbonStackMargin}">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="*" />
+                                                <RowDefinition Height="*" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+                                            <CheckBox x:Name="StatusBarCheckBox"
+                                                      Grid.Row="0"
+                                                      Style="{StaticResource RibbonCheckBoxStyle}"
+                                                      Content="Status bar"
+                                                      ToolTipService.ToolTip="Show the tool, the pointer's place, the page and the zoom along the bottom"
+                                                      Click="StatusBarCheckBox_Click" />
+                                            <CheckBox x:Name="RulerCheckBox"
+                                                      Grid.Row="1"
+                                                      Style="{StaticResource RibbonCheckBoxStyle}"
+                                                      Content="Ruler"
+                                                      ToolTipService.ToolTip="Show rulers along the top and left, for measuring the page"
+                                                      Click="RulerCheckBox_Click" />
+                                            <!-- (Only with the ruler shown.) -->
+                                            <CheckBox x:Name="MetricRulerCheckBox"
+                                                      Grid.Row="2"
+                                                      Style="{StaticResource RibbonCheckBoxStyle}"
+                                                      Content="Metric ruler"
+                                                      ToolTipService.ToolTip="Measure in centimeters instead of inches"
+                                                      Click="MetricRulerCheckBox_Click" />
+                                        </Grid>
                                         <TextBlock Grid.Row="1" Text="Show" Style="{StaticResource RibbonGroupLabelStyle}" />
                                     </Grid>
                                     <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
@@ -2034,40 +2062,58 @@
                 </Border>
             </Border>
 
-            <!-- Project content area: scrollable, zoomable PDF pages, directly below the ribbon: down the document one or
-                 two to a row, or in one row side to side (View > Document views and Page movement; DocumentPagesPanel).
-                 Built-in ScrollViewer zoom gives pinch-to-zoom, Ctrl+mouse wheel and touchpad gestures for free. -->
-            <!-- Transparent rather than no background: the window's Mica shows around the pages, and the
-                 empty space between and beside them still takes mouse wheel, touch and pinch input. -->
-            <ScrollViewer x:Name="PdfScrollViewer"
-                          Grid.Row="2"
-                          Background="Transparent"
-                          ZoomMode="Enabled"
-                          MinZoomFactor="0.25"
-                          MaxZoomFactor="4"
-                          HorizontalScrollMode="Auto"
-                          HorizontalScrollBarVisibility="Auto"
-                          VerticalScrollMode="Auto"
-                          VerticalScrollBarVisibility="Auto"
-                          IsTabStop="True"
-                          ViewChanged="PdfScrollViewer_ViewChanged"
-                          SizeChanged="PdfScrollViewer_SizeChanged">
-                <local:DocumentPagesPanel x:Name="PdfPagesPanel"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Top" />
-            </ScrollViewer>
+            <!-- The document, with its rulers (View > Show > Ruler) across the top and down the left: kept along the page they
+                 measure by code (ProjectFullscreenPage.Rulers.cs). -->
+            <Grid x:Name="DocumentArea" Grid.Row="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-            <!-- Which page is being read, and of how many: bottom left, over the music. "Pages 3|4 of 17" while two
-                 are side by side. Updated as the view moves (UpdatePageNumber). -->
-            <Border x:Name="PageNumberChip"
-                    Grid.Row="2"
-                    Style="{StaticResource PageChipStyle}"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Bottom"
-                    Margin="12"
-                    Visibility="Collapsed">
-                <TextBlock x:Name="PageNumberText" Style="{StaticResource PageChipTextStyle}" />
-            </Border>
+                <local:PageRuler x:Name="TopRuler" Grid.Column="1" Height="24" Visibility="Collapsed" />
+                <local:PageRuler x:Name="LeftRuler" Grid.Row="1" Width="24" IsVertical="True" Visibility="Collapsed" />
+
+                <!-- Project content area: scrollable, zoomable PDF pages, directly below the ribbon: down the document one or
+                     two to a row, or in one row side to side (View > Document views and Page movement; DocumentPagesPanel).
+                     Built-in ScrollViewer zoom gives pinch-to-zoom, Ctrl+mouse wheel and touchpad gestures for free. -->
+                <!-- Transparent rather than no background: the window's Mica shows around the pages, and the
+                     empty space between and beside them still takes mouse wheel, touch and pinch input. -->
+                <ScrollViewer x:Name="PdfScrollViewer"
+                              Grid.Row="1"
+                              Grid.Column="1"
+                              Background="Transparent"
+                              ZoomMode="Enabled"
+                              MinZoomFactor="0.25"
+                              MaxZoomFactor="4"
+                              HorizontalScrollMode="Auto"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollMode="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              IsTabStop="True"
+                              ViewChanged="PdfScrollViewer_ViewChanged"
+                              SizeChanged="PdfScrollViewer_SizeChanged">
+                    <local:DocumentPagesPanel x:Name="PdfPagesPanel"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Top" />
+                </ScrollViewer>
+
+                <!-- Which page is being read, and of how many: bottom left, over the music. "Pages 3|4 of 17" while two
+                     are side by side. Updated as the view moves (UpdatePageNumber). -->
+                <Border x:Name="PageNumberChip"
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        Style="{StaticResource PageChipStyle}"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom"
+                        Margin="12"
+                        Visibility="Collapsed">
+                    <TextBlock x:Name="PageNumberText" Style="{StaticResource PageChipTextStyle}" />
+                </Border>
+            </Grid>
 
             <ProgressRing x:Name="LoadingRing"
                           Grid.Row="2"

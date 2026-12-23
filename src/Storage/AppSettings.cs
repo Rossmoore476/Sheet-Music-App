@@ -52,6 +52,12 @@ namespace Sheet_Music_App.Storage
         /// <summary>Whether the open project has a status bar along the bottom (View > Show > Status bar).</summary>
         public bool ShowStatusBar { get; set; } = true;
 
+        /// <summary>Whether the open project has rulers along the top and left of its pages (View > Show > Ruler).</summary>
+        public bool ShowRuler { get; set; }
+
+        /// <summary>Whether those are in centimeters rather than inches (View > Show > Metric ruler).</summary>
+        public bool MetricRuler { get; set; }
+
         /// <summary>Where the navigation is (Settings > Navigation): down the left (null or "Left") or along the "Top".</summary>
         public string? NavigationStyle { get; set; }
 
