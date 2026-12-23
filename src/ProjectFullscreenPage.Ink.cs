@@ -616,8 +616,6 @@ namespace Sheet_Music_App
                 // (Up into the button's top padding, to leave the chevron room.)
                 Margin = new Thickness(0, -2, 0, 0),
             };
-            // (The button's content fills it, so the chevron sits at its bottom.)
-            button.VerticalContentAlignment = VerticalAlignment.Stretch;
             if (pen.IsHighlighter)
             {
                 // The chisel tip, filled; the collar; and the body.
@@ -632,6 +630,17 @@ namespace Sheet_Music_App
                 canvas.Children.Add(Shape($"M 8,8 L 8,{Y(45)} Q 8,{Y(65)} 28,{Y(65)} L 196,{Y(65)} Q 216,{Y(65)} 216,{Y(45)} L 216,8", null));
                 canvas.Children.Add(Shape($"M 89,{Y(178)} L 89,{Y(230)} Q 89,{Y(252)} 112,{Y(252)} Q 135,{Y(252)} 135,{Y(230)} L 135,{Y(178)}", null));
             }
+            return OverChevron(canvas, button);
+        }
+
+        /// <summary>
+        /// What's on a large button, over a small chevron at the button's bottom, there while it's the one chosen: a click on it
+        /// then opens its menu.
+        /// </summary>
+        private static Grid OverChevron(FrameworkElement graphic, ToggleButton button)
+        {
+            // (The button's content fills it, so the chevron sits at its bottom.)
+            button.VerticalContentAlignment = VerticalAlignment.Stretch;
             var chevron = new FontIcon
             {
                 Glyph = "\uE70D",
@@ -641,14 +650,13 @@ namespace Sheet_Music_App
                 Margin = new Thickness(0, 0, 0, -2),
             };
             Grid.SetRow(chevron, 1);
-            // Hidden (its room kept, so the pen doesn't jump) unless the pen is the one in use.
+            // Hidden (its room kept, so what's over it doesn't jump) unless it's the one chosen.
             FollowChecked(chevron, button);
-            var content = new Grid
+            return new Grid
             {
                 RowDefinitions = { new RowDefinition(), new RowDefinition { Height = GridLength.Auto } },
-                Children = { canvas, chevron },
+                Children = { graphic, chevron },
             };
-            return content;
         }
 
         /// <summary>

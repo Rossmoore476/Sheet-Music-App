@@ -1800,7 +1800,7 @@
                                                         AutomationProperties.Name="All special characters"
                                                         Click="MoreCharactersButton_Click">
                                                     <StackPanel Spacing="3">
-                                                        <Rectangle Width="9" Height="1" Fill="{Binding Foreground, ElementName=MoreCharactersButton}" />
+                                                        <Rectangle x:Name="MoreCharactersBar" Width="9" Height="1" Fill="{Binding Foreground, ElementName=MoreCharactersButton}" />
                                                         <FontIcon Glyph="&#xE70D;" FontSize="9" />
                                                     </StackPanel>
                                                 </Button>

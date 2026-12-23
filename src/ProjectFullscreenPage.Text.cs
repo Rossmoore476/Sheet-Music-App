@@ -116,6 +116,7 @@ namespace Sheet_Music_App
 
         private void HideTextTab()
         {
+            _styleInUse = null;
             var focused = XamlRoot == null ? null : FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
             if (IsWithin(focused, TextRibbon) || IsWithin(focused, TextItem)) FocusDocument();
             if (ReferenceEquals(_lastSelectedTab, TextItem)) _lastSelectedTab = _tabBeforeText;
@@ -156,9 +157,10 @@ namespace Sheet_Music_App
                 _lastShownStyle = used;
                 FillStylesPanel();
             }
+            UpdateStyleInUse(IsUsed);
             foreach (var button in StylesPanel.Children.Concat(StylesGrid.Children).OfType<ToggleButton>())
             {
-                button.IsChecked = button.Tag is TextStyle style && IsUsed(style);
+                button.IsChecked = button.Tag is TextStyle style && (IsUsed(style) || ReferenceEquals(style, _styleInUse));
             }
             // The Colors: each one's own, on its button.
             UpdateColorMarks(first);
@@ -247,12 +249,14 @@ namespace Sheet_Music_App
         private void ChangeLook(string name, Func<TextLook, TextLook> change)
         {
             if (_ink?.HasOnlyBoxesSelected != true) return;
+            _changingLook = true;
             _ink.ChangeSelectedBoxes(name, b => b with { Look = change(b.Look) });
             _ink.NewTextLook = _ink.SelectedBoxes[0].Look with { Extra = null };
             AppSettings.Current.NewTextLook = _ink.NewTextLook;
             // (A menu's slider changes it many times: saved once it closes.)
             if (_endColorChange == null) AppSettings.Current.Save();
             UpdateTextControls();
+            _changingLook = false;
         }
 
         /// <summary>
@@ -372,6 +376,11 @@ namespace Sheet_Music_App
 
         // The style in the ribbon's last place, once one that wasn't there has been used (as long as there is one).
         private TextStyle? _lastShownStyle;
+        // The style of the user's own that the selected text boxes have. It's still theirs once their look is changed on the ribbon
+        // (as in Word), for the style to be updated to match, until something else is selected.
+        private TextStyle? _styleInUse;
+        private List<(Guid Id, TextLook Look)> _styleInUseOn = new();
+        private bool _changingLook;
         // What to do once the grid of styles has closed (instead of going back to the document).
         private Action? _afterStyles;
 
@@ -383,6 +392,19 @@ namespace Sheet_Music_App
             var shown = AllStyles.Take(MaxShownStyles).ToList();
             if (_lastShownStyle != null && !shown.Contains(_lastShownStyle) && AllStyles.Contains(_lastShownStyle)) shown[^1] = _lastShownStyle;
             return shown;
+        }
+
+        private void UpdateStyleInUse(Func<TextStyle, bool> isUsed)
+        {
+            var on = _ink!.SelectedBoxes.Select(b => (b.Id, b.Look)).ToList();
+            if (AllStyles.Any(isUsed))
+            {
+                if (_styleInUse == null || !isUsed(_styleInUse)) _styleInUse = _textStyles.FirstOrDefault(isUsed);
+            }
+            // (Not if it was undone, say: only the ribbon's own changes are made to the style.)
+            else if (!_changingLook && !on.SequenceEqual(_styleInUseOn)) _styleInUse = null;
+            if (_styleInUse != null && !_textStyles.Contains(_styleInUse)) _styleInUse = null;
+            _styleInUseOn = on;
         }
 
         /// <summary>Shows the styles there are, on the ribbon, and in the grid if it's open.</summary>
@@ -478,7 +500,10 @@ namespace Sheet_Music_App
             StylesFlyout.Hide();
         }
 
-        /// <summary>A style's button: a sample of it, over its name. The user's own have a menu, on a right-click.</summary>
+        /// <summary>
+        /// A style's button: a sample of it, over its name. A click uses it; a click on one of the user's own that's in use opens its
+        /// menu, as a pen's does.
+        /// </summary>
         private ToggleButton CreateStyleButton(TextStyle style)
         {
             var own = _textStyles.Contains(style);
@@ -506,7 +531,6 @@ namespace Sheet_Music_App
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            Color(sample, TextBlock.ForegroundProperty, look.Color);
             var box = new Border
             {
                 Child = sample,
@@ -514,6 +538,9 @@ namespace Sheet_Music_App
                 VerticalAlignment = VerticalAlignment.Center,
             };
             if (look.Background is string background && background != "#FFFFFF") box.Background = new SolidColorBrush(PenPreset.ParseColor(background));
+            // (On a background of its own, black stays black.)
+            if (box.Background != null) sample.Foreground = new SolidColorBrush(PenPreset.ParseColor(look.Color));
+            else Color(sample, TextBlock.ForegroundProperty, look.Color);
             if (look.Border != TextBoxBorder.None || box.Background != null) box.Padding = new Thickness(7, 0, 7, 1);
             if (look.Border != TextBoxBorder.None)
             {
@@ -528,41 +555,65 @@ namespace Sheet_Music_App
                 TextWrapping = TextWrapping.NoWrap,
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
-            button.Content = new StackPanel { Spacing = 2, Children = { new Grid { Height = 28, Children = { box } }, caption } };
-            ToolTipService.SetToolTip(button, own ? $"{style.Name} (right-click to change it)" : style.Name);
+            var content = new StackPanel { Spacing = 2, Children = { new Grid { Height = 28, Children = { box } }, caption } };
+            button.Content = own ? OverChevron(content, button) : content;
+            ToolTipService.SetToolTip(button, own ? $"{style.Name}. Click again for more." : style.Name);
             AutomationProperties.SetName(button, $"{style.Name} style");
+            // (As it was before the click, which checks or unchecks it.)
+            bool InUse() => own && _ink?.HasOnlyBoxesSelected == true
+                && (ReferenceEquals(style, _styleInUse) || _ink.SelectedBoxes.All(b => b.Look with { Extra = null } == style.Look with { Extra = null }));
             button.Click += (_, _) =>
             {
+                if (InUse())
+                {
+                    UpdateTextControls();
+                    ShowStyleMenu(button, style);
+                    return;
+                }
                 ChangeLook("text style", l => style.Look with { Extra = l.Extra });
                 UpdateTextControls();
                 // (Which goes back to the document as it closes.)
                 if (StylesFlyout.IsOpen) StylesFlyout.Hide();
                 else BackToDocument(button);
             };
-            if (own) button.ContextFlyout = CreateStyleMenu(style);
             return button;
         }
 
-        private MenuFlyout CreateStyleMenu(TextStyle style)
+        /// <summary>The menu of one of the user's own styles, under its button (on the ribbon, or in the grid).</summary>
+        private void ShowStyleMenu(ToggleButton button, TextStyle style)
         {
+            if (_ink?.HasOnlyBoxesSelected != true) return;
+            var renaming = false;
             var update = MenuItem("Update to match the selection", "\uE72C", () =>
             {
                 if (_ink?.HasOnlyBoxesSelected != true) return;
                 style.Look = _ink.SelectedBoxes[0].Look with { Extra = null };
                 SaveStyles();
             });
-            var rename = MenuItem("Rename", "\uE8AC", () => AfterStyles(() => ShowNameFlyout(MoreStylesButton, null, "Rename style", style.Name, "Rename", name =>
+            // (Offered once they've been changed from it.)
+            update.IsEnabled = _ink.SelectedBoxes[0].Look with { Extra = null } != style.Look with { Extra = null };
+            var rename = MenuItem("Rename", "\uE8AC", () =>
             {
-                style.Name = name;
-                SaveStyles();
-            })));
+                renaming = true;
+                AfterStyles(() => ShowNameFlyout(MoreStylesButton, null, "Rename style", style.Name, "Rename", name =>
+                {
+                    style.Name = name;
+                    SaveStyles();
+                }));
+            });
             var delete = MenuItem("Delete style", "\uE74D", () =>
             {
                 _textStyles.Remove(style);
                 SaveStyles();
             });
             delete.Resources.MergedDictionaries.Add(Dialogs.RedHover());
-            return new MenuFlyout { Items = { update, rename, new MenuFlyoutSeparator(), delete } };
+            var menu = new MenuFlyout { Items = { update, rename, new MenuFlyoutSeparator(), delete }, Placement = FlyoutPlacementMode.Bottom };
+            // (The grid, or the box for its name, goes back to the document itself.)
+            menu.Closed += (_, _) =>
+            {
+                if (!renaming && !StylesFlyout.IsOpen) BackToDocument(button);
+            };
+            menu.ShowAt(button);
         }
 
         private void SaveStyles()
@@ -679,6 +730,8 @@ namespace Sheet_Music_App
             var typing = _ink?.IsTyping == true;
             if (MoreCharactersButton.IsEnabled == typing) return;
             MoreCharactersButton.IsEnabled = typing;
+            // (The line over its arrow doesn't dim by itself, as the arrow does.)
+            MoreCharactersBar.Opacity = typing ? 1 : 0.4;
             foreach (var button in CharactersPanel.Children.OfType<Button>()) button.IsEnabled = typing;
         }
 
