@@ -140,6 +140,7 @@ namespace Sheet_Music_App
                 _ink.History.Changed += (_, _) => UpdateCommandButtons();
                 _ink.Zoom = PdfScrollViewer.ZoomFactor;
                 ConnectText(_ink);
+                ConnectStatusBar(_ink);
                 UpdateToolButtons();
                 MainWindow.Current?.SetUndoTarget(this);
                 UpdateCommandButtons();
@@ -429,6 +430,7 @@ namespace Sheet_Music_App
             }
             UpdateColors();
             UpdateEraser();
+            UpdateStatusTool();
         }
 
         #endregion
@@ -585,36 +587,44 @@ namespace Sheet_Music_App
         /// </summary>
         private static FrameworkElement PenGraphic(PenPreset pen, ToggleButton button)
         {
-            // Drawn in the icon font's units (an icon is 256 across), at 24 DIPs across, with its line weight.
-            const double Scale = 24.0 / 256;
-            const double Longer = 214;
-            static string Y(double y) => (y + Longer).ToString(CultureInfo.InvariantCulture);
+            // Drawn at 24 DIPs across, with the icon font's line weight.
+            var canvas = PenDrawing(pen, button, 24.0 / 256, 214, 1.5);
+            canvas.HorizontalAlignment = HorizontalAlignment.Center;
+            // (Up into the button's top padding, to leave the chevron room.)
+            canvas.Margin = new Thickness(0, -2, 0, 0);
+            return OverChevron(canvas, button);
+        }
+
+        /// <summary>
+        /// The drawing itself, in the icon font's units (an icon is 256 across) times <paramref name="scale"/>, its body that much
+        /// <paramref name="longer"/> than the icon's; outlined in the color of the text of <paramref name="control"/>.
+        /// </summary>
+        private static Canvas PenDrawing(PenPreset pen, Control control, double scale, double longer, double line)
+        {
+            string Y(double y) => (y + longer).ToString(CultureInfo.InvariantCulture);
             // (The tip at the pen's opacity, so a faint pen looks faint; a highlighter's light colors shown solid.)
             var tip = new SolidColorBrush(pen.ColorValue) { Opacity = pen.IsHighlighter ? 1 : Math.Max(pen.EffectiveOpacity, 0.2) };
             Path Shape(string markup, Brush? fill)
             {
                 var geometry = InkRendering.ParseGeometry(markup);
-                geometry.Transform = new ScaleTransform { ScaleX = Scale, ScaleY = Scale };
+                geometry.Transform = new ScaleTransform { ScaleX = scale, ScaleY = scale };
                 var path = new Path
                 {
                     Data = geometry,
                     Fill = fill,
-                    StrokeThickness = 1.5,
+                    StrokeThickness = line,
                     StrokeLineJoin = PenLineJoin.Round,
                     StrokeStartLineCap = PenLineCap.Round,
                     StrokeEndLineCap = PenLineCap.Round,
                 };
-                // Outlined in the button's text color, which follows the app's theme (and dims when it's disabled).
-                path.SetBinding(Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty, new Binding { Source = button, Path = new PropertyPath(nameof(Control.Foreground)) });
+                // (Which follows the app's theme, and dims when a button is disabled.)
+                path.SetBinding(Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty, new Binding { Source = control, Path = new PropertyPath(nameof(Control.Foreground)) });
                 return path;
             }
             var canvas = new Canvas
             {
-                Width = 226 * Scale,
-                Height = (262 + Longer) * Scale,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                // (Up into the button's top padding, to leave the chevron room.)
-                Margin = new Thickness(0, -2, 0, 0),
+                Width = 226 * scale,
+                Height = (262 + longer) * scale,
             };
             if (pen.IsHighlighter)
             {
@@ -630,7 +640,7 @@ namespace Sheet_Music_App
                 canvas.Children.Add(Shape($"M 8,8 L 8,{Y(45)} Q 8,{Y(65)} 28,{Y(65)} L 196,{Y(65)} Q 216,{Y(65)} 216,{Y(45)} L 216,8", null));
                 canvas.Children.Add(Shape($"M 89,{Y(178)} L 89,{Y(230)} Q 89,{Y(252)} 112,{Y(252)} Q 135,{Y(252)} 135,{Y(230)} L 135,{Y(178)}", null));
             }
-            return OverChevron(canvas, button);
+            return canvas;
         }
 
         /// <summary>

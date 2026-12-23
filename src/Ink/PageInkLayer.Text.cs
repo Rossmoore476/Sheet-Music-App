@@ -122,6 +122,9 @@ namespace Sheet_Music_App.Ink
         private bool IsOnSelection(Point point) =>
             (_selection.Count > 0 && SelectionBounds().Contains(point)) || SelectedBoxes.Any(b => TextBoxLayout.BoundsOf(b).Contains(point));
 
+        /// <summary>How far what's selected is being dragged from where it is (0 if it isn't).</summary>
+        internal Point SelectionDrag => _movePreview?.RenderTransform is TranslateTransform to ? new Point(to.X, to.Y) : new Point(0, 0);
+
         /// <summary>The page's area the selected ink and text boxes take up.</summary>
         internal Rect SelectedArea()
         {

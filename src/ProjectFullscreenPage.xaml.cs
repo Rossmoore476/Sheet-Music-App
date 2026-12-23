@@ -92,6 +92,7 @@ namespace Sheet_Music_App
 
             SetRibbonDisplayMode(LoadRibbonDisplayMode(), save: false);
             LoadPageLayout();
+            InitializeStatusBar();
         }
 
         private void RibbonSelector_SelectionChanged(Microsoft.UI.Xaml.Controls.SelectorBar sender, Microsoft.UI.Xaml.Controls.SelectorBarSelectionChangedEventArgs? args)
@@ -927,17 +928,19 @@ namespace Sheet_Music_App
             var index = GetCurrentPageIndex();
             if (index < 0)
             {
-                PageNumberChip.Visibility = Visibility.Collapsed;
+                PageNumberChip.Visibility = StatusPage.Visibility = Visibility.Collapsed;
                 return;
             }
             var count = _documentPages.Count;
             var twoAcross = !IsSideToSide && PdfPagesPanel.Columns == 2;
             // (The row's first page; the last page may be on its own.)
             if (twoAcross) index -= index % 2;
-            PageNumberText.Text = twoAcross && index + 1 < count
+            PageNumberText.Text = StatusPageText.Text = twoAcross && index + 1 < count
                 ? $"Pages {index + 1}|{index + 2} of {count}"
                 : $"Page {index + 1} of {count}";
-            PageNumberChip.Visibility = Visibility.Visible;
+            // In the status bar, or over the music without it.
+            StatusPage.Visibility = Visibility.Visible;
+            PageNumberChip.Visibility = IsStatusBarShown ? Visibility.Collapsed : Visibility.Visible;
         }
 
         /// <summary>
@@ -1283,13 +1286,10 @@ namespace Sheet_Music_App
         {
             var zoom = PdfScrollViewer.ZoomFactor;
 
-            // Don't overwrite what the user is typing.
-            if (ZoomLevelBox.FocusState == FocusState.Unfocused)
-            {
-                ZoomLevelBox.Text = FormatZoom(zoom);
-            }
-            ZoomInButton.IsEnabled = zoom < PdfScrollViewer.MaxZoomFactor - 0.001f;
-            ZoomOutButton.IsEnabled = zoom > PdfScrollViewer.MinZoomFactor + 0.001f;
+            // (Only when it changes: a scroll doesn't overwrite a level being typed.)
+            if (zoom != _shownZoom) UpdateZoomControls();
+            // (Another part of the page can be under the pointer now.)
+            UpdateStatusPointer();
 
             // A pinch or Ctrl+wheel zoom by the user leaves fit mode.
             if (!e.IsIntermediate && GetFitZoomFactor(_fitMode) is float fitZoom && Math.Abs(zoom - fitZoom) > 0.005f)
@@ -1361,39 +1361,15 @@ namespace Sheet_Music_App
             }
         }
 
-        private void ZoomLevelBox_KeyDown(object sender, KeyRoutedEventArgs e)
+        /// <summary>Zooms to a typed level, and says which that was (within what's allowed); null if it isn't one.</summary>
+        private float? ZoomToTyped(string typed)
         {
-            if (e.Key == VirtualKey.Enter)
-            {
-                CommitZoomLevelBox();
-                ZoomLevelBox.SelectAll();
-                e.Handled = true;
-            }
-            else if (e.Key == VirtualKey.Escape)
-            {
-                ZoomLevelBox.Text = FormatZoom(PdfScrollViewer.ZoomFactor);
-                ZoomLevelBox.SelectAll();
-                e.Handled = true;
-            }
-        }
-
-        private void ZoomLevelBox_LostFocus(object sender, RoutedEventArgs e) => CommitZoomLevelBox();
-
-        /// <summary>Applies a typed zoom level ("150" or "150%"); invalid input reverts to the current zoom.</summary>
-        private void CommitZoomLevelBox()
-        {
-            var text = ZoomLevelBox.Text.Trim().TrimEnd('%').Trim();
-            if (double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var percent) && percent > 0)
-            {
-                var target = ClampZoom(percent / 100);
-                _fitMode = FitMode.None;
-                ZoomTo(target, disableAnimation: true);
-                ZoomLevelBox.Text = FormatZoom(target);
-            }
-            else
-            {
-                ZoomLevelBox.Text = FormatZoom(PdfScrollViewer.ZoomFactor);
-            }
+            var text = typed.Trim().TrimEnd('%').Trim();
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var percent) || !(percent > 0)) return null;
+            var target = ClampZoom(percent / 100);
+            _fitMode = FitMode.None;
+            ZoomTo(target, disableAnimation: true);
+            return target;
         }
 
         #endregion

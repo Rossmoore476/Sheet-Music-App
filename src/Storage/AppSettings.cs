@@ -49,6 +49,9 @@ namespace Sheet_Music_App.Storage
         /// <summary>Which way the open project's pages scroll (View > Page movement): down (null or "Vertical") or "SideToSide".</summary>
         public string? PageMovement { get; set; }
 
+        /// <summary>Whether the open project has a status bar along the bottom (View > Show > Status bar).</summary>
+        public bool ShowStatusBar { get; set; } = true;
+
         /// <summary>Where the navigation is (Settings > Navigation): down the left (null or "Left") or along the "Top".</summary>
         public string? NavigationStyle { get; set; }
 
