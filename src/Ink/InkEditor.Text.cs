@@ -76,6 +76,17 @@ namespace Sheet_Music_App.Ink
 
         public void SelectAllTypedText() => _typingLayer?.TypingBox?.SelectAll();
 
+        /// <summary>Puts characters in the text being typed, at the caret, in place of any that are selected.</summary>
+        public void InsertTypedText(string text)
+        {
+            if (_typingLayer?.TypingBox is not { } box) return;
+            // (MaxLength is only for what's typed.)
+            if (box.Text.Length - box.SelectionLength + text.Length > TextBoxItem.MaxTextLength) return;
+            var start = box.SelectionStart;
+            box.SelectedText = text;
+            box.Select(start + text.Length, 0);
+        }
+
         /// <summary>Whether the clipboard has words, to paste into the text being typed.</summary>
         public static bool CanPasteText()
         {

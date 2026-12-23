@@ -464,7 +464,7 @@ namespace Sheet_Music_App.Ink
             var layout = TextBoxLayout.Of(box);
             var look = box.Look;
             _placingTypingBox = true;
-            editor.FontFamily = new FontFamily(look.Font);
+            editor.FontFamily = TextBoxLayout.FamilyOf(look);
             editor.FontSize = look.SizeInDips * TypingScale;
             editor.FontWeight = look.Bold ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal;
             editor.FontStyle = look.Italic ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal;

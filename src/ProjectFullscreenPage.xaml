@@ -682,6 +682,17 @@
                 <Setter Property="Padding" Value="0" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
             </Style>
+
+            <!-- The whole of a gallery (styles, special characters), opened over the part of it on the ribbon: with that one's
+                 corners, and only its grid scrolls, not what's under it. -->
+            <Style x:Key="RibbonGalleryFlyoutPresenterStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+                <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+                <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+                <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            </Style>
         </ResourceDictionary>
     </Page.Resources>
 
@@ -1586,18 +1597,8 @@
                                             <FlyoutBase.AttachedFlyout>
                                                 <!-- All of them, opened just over these (MoreStylesButton_Click), whose size and corners it has. -->
                                                 <Flyout x:Name="StylesFlyout" AreOpenCloseAnimationsEnabled="False"
+                                                        FlyoutPresenterStyle="{StaticResource RibbonGalleryFlyoutPresenterStyle}"
                                                         Opening="StylesFlyout_Opening" Opened="StylesFlyout_Opened" Closed="StylesFlyout_Closed">
-                                                    <Flyout.FlyoutPresenterStyle>
-                                                        <!-- The styles scroll, over Add style (which doesn't). -->
-                                                        <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
-                                                            <Setter Property="Padding" Value="0" />
-                                                            <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
-                                                            <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
-                                                            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
-                                                            <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
-                                                            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
-                                                        </Style>
-                                                    </Flyout.FlyoutPresenterStyle>
                                                     <Grid x:Name="StylesDropDown">
                                                         <StackPanel x:Name="StylesDropDownContent" VerticalAlignment="Top" XYFocusKeyboardNavigation="Enabled">
                                                             <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
@@ -1760,6 +1761,52 @@
                                             </Button>
                                         </Grid>
                                         <TextBlock Grid.Row="1" Text="Text box" Style="{StaticResource RibbonGroupLabelStyle}" />
+                                    </Grid>
+                                    <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
+
+                                    <!-- Characters that aren't on the keyboard, for the text being typed (they're off when none is): the first of them,
+                                         and an arrow that opens them all over these, as the styles do. Filled in by code. -->
+                                    <Grid Style="{StaticResource RibbonGroupStyle}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Border x:Name="CharactersGallery"
+                                                Margin="{StaticResource RibbonStackMargin}"
+                                                HorizontalAlignment="Center"
+                                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="{ThemeResource ControlCornerRadius}">
+                                            <FlyoutBase.AttachedFlyout>
+                                                <Flyout x:Name="CharactersFlyout" AreOpenCloseAnimationsEnabled="False"
+                                                        FlyoutPresenterStyle="{StaticResource RibbonGalleryFlyoutPresenterStyle}"
+                                                        Opened="CharactersFlyout_Opened" Closed="CharactersFlyout_Closed">
+                                                    <Grid x:Name="CharactersDropDown">
+                                                        <ScrollViewer x:Name="CharactersDropDownContent" MaxHeight="300" VerticalAlignment="Top" VerticalScrollBarVisibility="Auto">
+                                                            <VariableSizedWrapGrid x:Name="CharactersGrid" HorizontalAlignment="Left" Orientation="Horizontal" XYFocusKeyboardNavigation="Enabled" />
+                                                        </ScrollViewer>
+                                                    </Grid>
+                                                </Flyout>
+                                            </FlyoutBase.AttachedFlyout>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Grid x:Name="CharactersPanel" XYFocusKeyboardNavigation="Enabled" />
+                                                <Rectangle Width="1" Fill="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                                                <Button x:Name="MoreCharactersButton"
+                                                        Style="{StaticResource RibbonIconButtonStyle}"
+                                                        Width="24"
+                                                        VerticalAlignment="Stretch"
+                                                        CornerRadius="0,3,3,0"
+                                                        ToolTipService.ToolTip="All special characters"
+                                                        AutomationProperties.Name="All special characters"
+                                                        Click="MoreCharactersButton_Click">
+                                                    <StackPanel Spacing="3">
+                                                        <Rectangle Width="9" Height="1" Fill="{Binding Foreground, ElementName=MoreCharactersButton}" />
+                                                        <FontIcon Glyph="&#xE70D;" FontSize="9" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Grid.Row="1" Text="Special characters" Style="{StaticResource RibbonGroupLabelStyle}" />
                                     </Grid>
                                     <Rectangle Style="{StaticResource RibbonGroupSeparatorStyle}" />
                                 </StackPanel>

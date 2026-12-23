@@ -42,6 +42,7 @@ namespace Sheet_Music_App
             _textStyles = AppSettings.Current.TextStyles?.Where(s => s?.Look != null && !string.IsNullOrWhiteSpace(s.Name)).ToList() ?? new List<TextStyle>();
             foreach (var style in _textStyles) style.Look = style.Look.Normalized();
             BuildStyleButtons();
+            FillCharactersPanel();
             // (Before the ScrollViewer, or a button, does anything with them.)
             PreviewKeyDown += Text_PreviewKeyDown;
             // (Which colors need an outline on their buttons depends on the theme.)
@@ -52,7 +53,12 @@ namespace Sheet_Music_App
         private void ConnectText(InkEditor ink)
         {
             ink.NewTextLook = (AppSettings.Current.NewTextLook ?? TextStyle.BuiltIn.First(s => s.Name == "Note").Look).Normalized();
-            ink.SelectionChanged += (_, _) => UpdateTextTab();
+            ink.SelectionChanged += (_, _) =>
+            {
+                UpdateTextTab();
+                UpdateCharacterButtons();
+            };
+            ink.TypingSelectionChanged += (_, _) => UpdateCharacterButtons();
             ink.SelectedBoxesChanged += (_, _) => UpdateTextControls();
             ink.DocumentFocusWanted += (_, _) => FocusDocument();
             ink.BoxMenuRequested += ShowBoxMenu;
@@ -406,10 +412,16 @@ namespace Sheet_Music_App
         {
             StylesGrid.ItemWidth = StyleButtonWidth;
             StylesGrid.ItemHeight = StylesPanel.ActualHeight;
-            StylesDropDown.Width = StylesGallery.ActualWidth - 2;
-            // (As tall as the ribbon's row at first: StylesFlyout_Opened drops it down from there.)
-            StylesDropDown.Height = UiSettings.AnimationsEnabled ? StylesPanel.ActualHeight : double.NaN;
-            StylesFlyout.ShowAt(StylesGallery, new FlyoutShowOptions { Position = new Point(0, 0), Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft });
+            OpenOver(StylesGallery, StylesFlyout, StylesDropDown, StylesPanel.ActualHeight);
+        }
+
+        /// <summary>Opens the whole of a gallery just over the part on the ribbon, and as tall as it: <see cref="DropDown"/> goes on from there.</summary>
+        private void OpenOver(FrameworkElement gallery, Flyout flyout, FrameworkElement dropDown, double height)
+        {
+            // (Inside its border.)
+            dropDown.Width = gallery.ActualWidth - 2;
+            dropDown.Height = UiSettings.AnimationsEnabled ? height : double.NaN;
+            flyout.ShowAt(gallery, new FlyoutShowOptions { Position = new Point(0, 0), Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft });
         }
 
         private void StylesFlyout_Opening(object sender, object e)
@@ -418,25 +430,28 @@ namespace Sheet_Music_App
             UpdateTextControls();
         }
 
-        private void StylesFlyout_Opened(object sender, object e)
+        private void StylesFlyout_Opened(object sender, object e) => DropDown(StylesDropDown, StylesDropDownContent);
+
+        /// <summary>A gallery opened over the ribbon drops down, to show all that's in it.</summary>
+        private static void DropDown(FrameworkElement dropDown, FrameworkElement content)
         {
-            if (double.IsNaN(StylesDropDown.Height)) return;
-            StylesDropDownContent.Measure(new Size(StylesDropDown.Width, double.PositiveInfinity));
+            if (double.IsNaN(dropDown.Height)) return;
+            content.Measure(new Size(dropDown.Width, double.PositiveInfinity));
             var drop = new DoubleAnimation
             {
-                From = StylesDropDown.Height,
-                To = StylesDropDownContent.DesiredSize.Height,
+                From = dropDown.Height,
+                To = content.DesiredSize.Height,
                 Duration = TimeSpan.FromMilliseconds(167),
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
                 EnableDependentAnimation = true,
             };
-            Storyboard.SetTarget(drop, StylesDropDown);
+            Storyboard.SetTarget(drop, dropDown);
             Storyboard.SetTargetProperty(drop, nameof(Height));
             var storyboard = new Storyboard { Children = { drop } };
             // (Then as tall as it needs to be: a style can be deleted while it's open.)
             storyboard.Completed += (_, _) =>
             {
-                StylesDropDown.Height = double.NaN;
+                dropDown.Height = double.NaN;
                 storyboard.Stop();
             };
             storyboard.Begin();
@@ -611,6 +626,76 @@ namespace Sheet_Music_App
             if (at is Point position) flyout.ShowAt(target, new FlyoutShowOptions { Position = position });
             else flyout.ShowAt(target);
         }
+
+        #endregion
+
+        #region Special characters
+
+        private const double CharacterButtonWidth = 32;
+        // How many the ribbon has room for. (The grid has as many across.)
+        private const int CharacterColumns = 8;
+        private const int CharacterRows = 2;
+
+        /// <summary>The first of the characters, on the ribbon.</summary>
+        private void FillCharactersPanel()
+        {
+            CharactersGrid.MaximumRowsOrColumns = CharacterColumns;
+            for (var i = 0; i < CharacterRows; i++) CharactersPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            for (var i = 0; i < CharacterColumns; i++) CharactersPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            for (var i = 0; i < CharacterColumns * CharacterRows; i++)
+            {
+                var button = CreateCharacterButton(TextCharacter.All[i]);
+                Grid.SetRow(button, i / CharacterColumns);
+                Grid.SetColumn(button, i % CharacterColumns);
+                CharactersPanel.Children.Add(button);
+            }
+            UpdateCharacterButtons();
+        }
+
+        private Button CreateCharacterButton(TextCharacter character)
+        {
+            var button = new Button
+            {
+                Style = (Style)Resources["RibbonIconButtonStyle"],
+                Width = CharacterButtonWidth,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Content = new TextBlock { Text = character.Text, FontFamily = TextBoxLayout.FamilyOf(new TextLook()), FontSize = 18 },
+            };
+            ToolTipService.SetToolTip(button, character.Name);
+            AutomationProperties.SetName(button, character.Name);
+            button.Click += (_, _) =>
+            {
+                _ink?.InsertTypedText(character.Text);
+                // (Which goes back to typing as it closes.)
+                if (CharactersFlyout.IsOpen) CharactersFlyout.Hide();
+                else BackToDocument(button);
+            };
+            return button;
+        }
+
+        /// <summary>They go in the text being typed: with none, there's nowhere for them.</summary>
+        private void UpdateCharacterButtons()
+        {
+            var typing = _ink?.IsTyping == true;
+            if (MoreCharactersButton.IsEnabled == typing) return;
+            MoreCharactersButton.IsEnabled = typing;
+            foreach (var button in CharactersPanel.Children.OfType<Button>()) button.IsEnabled = typing;
+        }
+
+        private void MoreCharactersButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (CharactersGrid.Children.Count == 0)
+            {
+                foreach (var character in TextCharacter.All) CharactersGrid.Children.Add(CreateCharacterButton(character));
+            }
+            CharactersGrid.ItemWidth = CharacterButtonWidth;
+            CharactersGrid.ItemHeight = CharactersPanel.ActualHeight / CharacterRows;
+            OpenOver(CharactersGallery, CharactersFlyout, CharactersDropDown, CharactersPanel.ActualHeight);
+        }
+
+        private void CharactersFlyout_Opened(object sender, object e) => DropDown(CharactersDropDown, CharactersDropDownContent);
+
+        private void CharactersFlyout_Closed(object sender, object e) => BackToDocument();
 
         #endregion
 

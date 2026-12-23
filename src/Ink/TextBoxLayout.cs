@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Sheet_Music_App.Storage;
 using Windows.Foundation;
 
 namespace Sheet_Music_App.Ink
@@ -98,6 +99,11 @@ namespace Sheet_Music_App.Ink
             var look = _item.Look;
             var lines = new List<TextBoxLine>();
             var top = TextTop;
+            // Every line is as tall as its own font's, even with characters from another in it.
+            var single = CreateBlock(look, " ");
+            single.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            single.Arrange(new Rect(new Point(0, 0), single.DesiredSize));
+            var lineHeight = single.ContentStart.GetCharacterRect(LogicalDirection.Forward).Height;
             foreach (var paragraph in _item.Text.Split('\n'))
             {
                 var block = CreateBlock(look, paragraph.Length == 0 ? " " : paragraph);
@@ -107,16 +113,18 @@ namespace Sheet_Music_App.Ink
                 block.Arrange(new Rect(new Point(0, 0), block.DesiredSize));
 
                 // Where each line starts: the characters whose place is lower than the last one's. (The place after a line's
-                // first character is the first that's sure to be on the line: the one before it can be the end of the last.)
-                var starts = new List<(int Index, double Top)>();
+                // first character is the first that's sure to be on the line: the one before it can be the end of the last.
+                // A character from another font is a little higher or lower than the rest of its line, but its middle hardly is.)
+                var starts = new List<(int Index, double Middle)>();
                 if (paragraph.Length > 0)
                 {
                     for (var i = 1; i <= paragraph.Length; i++)
                     {
                         var at = block.ContentStart.GetPositionAtOffset(i + 1, LogicalDirection.Forward);
                         if (at == null) break;
-                        var y = at.GetCharacterRect(LogicalDirection.Forward).Y;
-                        if (starts.Count == 0 || y > starts[^1].Top + 1) starts.Add((i - 1, y));
+                        var place = at.GetCharacterRect(LogicalDirection.Forward);
+                        var middle = place.Y + place.Height / 2;
+                        if (starts.Count == 0 || middle > starts[^1].Middle + lineHeight / 2) starts.Add((i - 1, middle));
                     }
                 }
                 if (starts.Count == 0) starts.Add((0, 0));
@@ -131,9 +139,9 @@ namespace Sheet_Music_App.Ink
                         TextBoxAlign.Right => TextWidth - width,
                         _ => 0,
                     };
-                    lines.Add(new TextBoxLine(text, TextLeft + x, top + (starts[i].Top - starts[0].Top) + block.BaselineOffset, width));
+                    lines.Add(new TextBoxLine(text, TextLeft + x, top + i * lineHeight + block.BaselineOffset, width));
                 }
-                top += block.DesiredSize.Height;
+                top += starts.Count * lineHeight;
             }
             return lines;
         }
@@ -152,7 +160,7 @@ namespace Sheet_Music_App.Ink
         private static TextBlock CreateBlock(TextLook look, string text) => new()
         {
             Text = text,
-            FontFamily = new FontFamily(look.Font),
+            FontFamily = FamilyOf(look),
             FontSize = look.SizeInDips,
             FontWeight = look.Bold ? FontWeights.Bold : FontWeights.Normal,
             FontStyle = look.Italic ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal,
@@ -160,6 +168,12 @@ namespace Sheet_Music_App.Ink
             // (The text's size is the page's, whatever size Windows is set to show text.)
             IsTextScaleFactorEnabled = false,
         };
+
+        /// <summary>
+        /// Its font, then the one for characters that doesn't have, which is named so it's the same as in an exported PDF
+        /// (left to itself, Windows shows some of them as color emoji).
+        /// </summary>
+        public static FontFamily FamilyOf(TextLook look) => new($"{look.Font}, {PdfFonts.SymbolFont}");
 
         public static TextAlignment AlignmentOf(TextBoxAlign align) => align switch
         {

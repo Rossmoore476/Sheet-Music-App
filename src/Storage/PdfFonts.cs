@@ -81,8 +81,6 @@ namespace Sheet_Music_App.Storage
             foreach (var rune in text.EnumerateRunes())
             {
                 var use = own.Contains(rune.Value) || !symbols.Contains(rune.Value) ? family : SymbolFont;
-                // (A space goes with what's before it, as either font has one.)
-                if (Rune.IsWhiteSpace(rune) && runs.Count > 0) use = runs[^1].Family;
                 if (runs.Count > 0 && runs[^1].Family == use) runs[^1] = (runs[^1].Text + rune, use);
                 else runs.Add((rune.ToString(), use));
             }
